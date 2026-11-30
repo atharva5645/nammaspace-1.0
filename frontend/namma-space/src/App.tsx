@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { supermarketSceneConfig, defaultSceneConfig, playroomSceneConfig } from './config/sceneConfig';
+import { publicDefaultScene, scenesById, sceneOptions } from './config/sceneCatalog';
 import { ViewerCanvas } from './components/ViewerCanvas';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ErrorScreen } from './components/ErrorScreen';
@@ -7,32 +7,45 @@ import { NavigationBar } from './components/NavigationBar';
 import { RoomInfoCard } from './components/RoomInfoCard';
 import { EditorPanel } from './components/EditorPanel';
 import { VerticalControls } from './components/VerticalControls';
-import type { SceneConfig, SceneTransform } from './types/scene';
-
-const SCENES: Record<string, SceneConfig> = {
-    'room-001': defaultSceneConfig,
-    'supermarket-001': supermarketSceneConfig,
-    playroom: playroomSceneConfig
-};
+import { PoiSearch } from './components/PoiSearch';
+import { PlayroomNavigationPanel } from './components/PlayroomNavigationPanel';
+import { VenueCalibration } from './components/VenueCalibration';
+import type { CalibrationPoint } from './components/VenueCalibration';
+import { planRoute } from './navigation/routePlanner';
+import type { FloorMapTransform, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
 
 export interface ExistingViewerProps {
     onBackToWorkbench?: () => void;
 }
 
+const outlineColorStorageKey = 'nammaspace:poi-outline-colors-v1';
+const legacyPlayroomColorKey = 'nammaspace:playroom-poi-outline-colors-v1';
+const emptyCalibrationPoints: CalibrationPoint[] = [];
+function readOutlineColors(): Record<string, string> {
+    try {
+        const legacy: unknown = JSON.parse(localStorage.getItem(legacyPlayroomColorKey) || '{}');
+        const current: unknown = JSON.parse(localStorage.getItem(outlineColorStorageKey) || '{}');
+        const saved = { ...(legacy && typeof legacy === 'object' && !Array.isArray(legacy) ? legacy : {}),
+            ...(current && typeof current === 'object' && !Array.isArray(current) ? current : {}) };
+        return Object.fromEntries(Object.entries(saved).filter(([, color]) =>
+            typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) as Record<string, string>;
+    } catch { return {}; }
+}
+
 export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
-    // Read an explicit scene parameter; otherwise open the hybrid Playroom demo scene.
+    // Resolve links against the same allowed catalog used by the scene selector.
     const [activeSceneId, setActiveSceneId] = useState<string>(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
             const sceneParam = params.get('scene');
-            if (sceneParam && sceneParam in SCENES) {
+            if (sceneParam && Object.hasOwn(scenesById, sceneParam)) {
                 return sceneParam;
             }
         }
-        return 'playroom';
+        return publicDefaultScene.id;
     });
 
-    const scene = useMemo(() => SCENES[activeSceneId] ?? defaultSceneConfig, [activeSceneId]);
+    const scene = useMemo(() => scenesById[activeSceneId] ?? publicDefaultScene, [activeSceneId]);
     const [editorTransform, setEditorTransform] = useState<SceneTransform | null>(null);
     const [isEditorOpen, setIsEditorOpen] = useState(false);
     const displayedScene = useMemo(
@@ -46,22 +59,88 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
     const [retryKey, setRetryKey] = useState<number>(0);
     const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
     const [isPointerLocked, setIsPointerLocked] = useState<boolean>(false);
+    const [selectedPoi, setSelectedPoi] = useState<VenuePoi | null>(null);
+    const [poiOutlineColors, setPoiOutlineColors] = useState<Record<string, string>>(readOutlineColors);
+    useEffect(() => { localStorage.setItem(outlineColorStorageKey, JSON.stringify(poiOutlineColors)); }, [poiOutlineColors]);
+    const [routeWorldPoints, setRouteWorldPoints] = useState<Vec3Tuple[]>([]);
+    const [navigationStatus, setNavigationStatus] = useState<string | null>(null);
+    const [navigationDebug, setNavigationDebug] = useState(false);
+    const [calibrationMap, setCalibrationMap] = useState<FloorMapTransform | null>(null);
+    const [calibrationBoxHeight, setCalibrationBoxHeight] = useState<number | null>(null);
+    const [calibrationActive, setCalibrationActive] = useState(false);
+    const [calibrationPointsByScene, setCalibrationPointsByScene] = useState<Record<string, CalibrationPoint[]>>({});
+    const calibrationPoints = calibrationPointsByScene[scene.id] ?? emptyCalibrationPoints;
+    const handleCalibrationPointsChange = useCallback((sourceSceneId: string, points: CalibrationPoint[]) => {
+        setCalibrationPointsByScene((current) => current[sourceSceneId] === points
+            ? current : { ...current, [sourceSceneId]: points });
+    }, []);
+    const selectedIsCurrentDraft = selectedPoi?.coordinateStatus === 'draft' &&
+        selectedPoi.id.startsWith(`${scene.id}-draft-`);
+    const showDraftFloorOutline = selectedIsCurrentDraft && !selectedPoi?.draftOutline;
+    const selectedOutlineColor = selectedIsCurrentDraft
+        ? poiOutlineColors[selectedPoi.id] ?? '#00e5ff' : null;
+    const draftPois = useMemo<VenuePoi[]>(() => calibrationPoints
+        .filter((point) => point.sceneId === scene.id && point.role === 'poi')
+        .map((point) => ({
+            id: `${scene.id}-draft-${point.id}`,
+            name: point.name,
+            category: point.category?.trim() || 'Uncategorized',
+            viewerPosition: [...point.position] as Vec3Tuple,
+            draftOutline: point.outline?.map((corner) => [...corner] as Vec3Tuple),
+            floorMapPosition: null,
+            viewpoint: null,
+            coordinateStatus: 'draft'
+        })), [calibrationPoints, scene.id]);
+    const viewerScene = useMemo(() => draftPois.length ? {
+        ...displayedScene,
+        pois: [...(displayedScene.pois ?? []).filter((poi) => poi.coordinateStatus !== 'placeholder'), ...draftPois]
+    } : displayedScene, [displayedScene, draftPois]);
+    const [poiPickMode, setPoiPickMode] = useState(false);
+    const [poiPickDistance, setPoiPickDistance] = useState(2);
+    const [poiPickPosition, setPoiPickPosition] = useState<Vec3Tuple | null>(null);
+    const updateCalibrationMap = useCallback((map: FloorMapTransform | null) => setCalibrationMap(map), []);
+    const updateCalibrationActive = useCallback((active: boolean) => setCalibrationActive(active), []);
+    useEffect(() => {
+        setSelectedPoi((current) => current?.coordinateStatus === 'draft'
+            ? draftPois.find((poi) => poi.id === current.id) ?? null
+            : current?.coordinateStatus === 'placeholder' && draftPois.length ? null : current);
+    }, [draftPois]);
 
-    const handleSelectScene = useCallback((newId: string) => {
-        if (newId !== activeSceneId) {
+    const handleSelectScene = useCallback((newId: string, updateUrl = true) => {
+        if (Object.hasOwn(scenesById, newId) && newId !== activeSceneId) {
             setIsLoading(true);
             setProgress(null);
             setError(null);
             setActiveSceneId(newId);
             setEditorTransform(null);
             setIsEditorOpen(false);
+            setSelectedPoi(null);
+            setRouteWorldPoints([]);
+            setNavigationStatus(null);
+            setNavigationDebug(false);
+            setCalibrationMap(null);
+            setCalibrationBoxHeight(null);
+            setCalibrationActive(false);
+            setPoiPickMode(false);
+            setPoiPickPosition(null);
             setRetryKey((prev) => prev + 1);
 
-            const url = new URL(window.location.href);
-            url.searchParams.set('scene', newId);
-            window.history.pushState({}, '', url.toString());
+            if (updateUrl) {
+                const url = new URL(window.location.href);
+                url.searchParams.set('scene', newId);
+                window.history.pushState({}, '', url.toString());
+            }
         }
     }, [activeSceneId]);
+
+    useEffect(() => {
+        const onPopState = () => {
+            const requested = new URLSearchParams(window.location.search).get('scene');
+            handleSelectScene(requested && Object.hasOwn(scenesById, requested) ? requested : publicDefaultScene.id, false);
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, [handleSelectScene]);
 
     useEffect(() => {
         const handlePointerLockEvent = (e: Event) => {
@@ -128,12 +207,57 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         }
     }, []);
 
+    const stopNavigation = useCallback(() => {
+        setRouteWorldPoints([]);
+        setNavigationStatus(null);
+    }, []);
+
+    const handleSelectPoi = useCallback((poi: VenuePoi) => {
+        setSelectedPoi(poi);
+        if (document.pointerLockElement) document.exitPointerLock();
+        // Drafts can be inspected in search and on the model, but never drive the camera or route.
+        if (!poi.viewerPosition || !poi.viewpoint || poi.coordinateStatus !== 'verified') {
+            setRouteWorldPoints([]);
+            setNavigationStatus(null);
+            return;
+        }
+
+        const navigation = scene.id === 'playroom' ? scene.routeNavigation : undefined;
+        if (navigation?.enabled && poi.floorMapPosition) {
+            window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
+                detail: {
+                    onPosition: (position: Vec3Tuple) => {
+                        const result = planRoute(navigation, position, poi.floorMapPosition!);
+                        setRouteWorldPoints(result.plan?.worldPoints ?? []);
+                        setNavigationStatus(result.reason);
+                    }
+                }
+            }));
+            return;
+        }
+        if (scene.id === 'playroom' && navigation && !navigation.enabled) {
+            setNavigationStatus('Playroom route guidance is disabled until its measured floor map, walkable areas, and obstacles are configured.');
+        }
+        window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
+    }, [scene]);
+
     return (
         <main className="ns-app-root">
             {/* PlayCanvas Spatial Digital Twin Viewer */}
             <ViewerCanvas
                 key={`${activeSceneId}-${retryKey}`}
-                scene={displayedScene}
+                scene={viewerScene}
+                selectedPoiId={selectedPoi?.id ?? null}
+                selectedOutlineColor={selectedOutlineColor}
+                onSelectPoi={handleSelectPoi}
+                routeWorldPoints={routeWorldPoints}
+                navigationDebug={navigationDebug && scene.id === 'playroom'}
+                calibrationMap={calibrationActive || showDraftFloorOutline ? calibrationMap : null}
+                calibrationBoxHeight={calibrationActive ? calibrationBoxHeight : null}
+                calibrationPoints={calibrationActive || showDraftFloorOutline ? calibrationPoints : []}
+                poiPickMode={calibrationActive && poiPickMode}
+                poiPickDistance={poiPickDistance}
+                onPoiPick={setPoiPickPosition}
                 onLoaded={handleLoaded}
                 onError={handleError}
                 onProgress={handleProgress}
@@ -148,8 +272,43 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onToggleInfo={toggleInfo}
                 isInfoOpen={isInfoOpen}
                 currentSceneId={activeSceneId}
+                sceneOptions={sceneOptions}
                 onSelectScene={handleSelectScene}
             />
+
+            <PoiSearch
+                key={scene.id}
+                scene={viewerScene}
+                selectedPoi={selectedPoi}
+                outlineColor={selectedOutlineColor}
+                draftMapReady={Boolean(calibrationMap)}
+                onOutlineColorChange={(color) => {
+                    if (selectedPoi && /^#[0-9a-f]{6}$/i.test(color))
+                        setPoiOutlineColors((current) => ({ ...current, [selectedPoi.id]: color }));
+                }}
+                onSelect={handleSelectPoi}
+                onClear={() => { setSelectedPoi(null); stopNavigation(); }}
+            />
+
+            {scene.id === 'playroom' && scene.routeNavigation && (
+                <PlayroomNavigationPanel
+                    config={scene.routeNavigation}
+                    selectedPoi={selectedPoi}
+                    routeActive={routeWorldPoints.length > 1}
+                    status={navigationStatus}
+                    debugVisible={navigationDebug}
+                    onToggleDebug={() => setNavigationDebug((visible) => !visible)}
+                    onStop={stopNavigation}
+                />
+            )}
+            <VenueCalibration key={scene.id} sceneId={scene.id} sceneName={scene.name}
+                onMapChange={updateCalibrationMap} onBoxHeightChange={setCalibrationBoxHeight}
+                onPointsChange={handleCalibrationPointsChange} onActiveChange={(active) => {
+                    updateCalibrationActive(active);
+                    if (!active) setPoiPickMode(false);
+                }} selectedPoi={selectedPoi} pickMode={poiPickMode} onPickModeChange={setPoiPickMode}
+                pickDistance={poiPickDistance} onPickDistanceChange={setPoiPickDistance}
+                pickedPosition={poiPickPosition} onClearPickedPosition={() => setPoiPickPosition(null)} />
 
             {/* Room Information drawer */}
             <RoomInfoCard

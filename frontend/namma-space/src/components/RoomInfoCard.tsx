@@ -41,7 +41,7 @@ export const RoomInfoCard: React.FC<RoomInfoCardProps> = ({
                     }}
                     aria-label="Close information"
                 >
-                    ✕
+                    ×
                 </button>
             </div>
 

@@ -8,7 +8,7 @@ import type { SceneConfig } from '../types/scene';
  */
 export const supermarketSceneConfig: SceneConfig = {
     id: 'supermarket-001',
-    name: 'Supermarket Aisle (Leveled Digital Twin)',
+    name: 'Supermarket Aisle',
     asset: '/supermarket_hq_leveled.sog',
     useLod: false,
     splatBudget: 2000000,
@@ -85,7 +85,7 @@ export const supermarketSceneConfig: SceneConfig = {
  */
 export const defaultSceneConfig: SceneConfig = {
     id: 'room-001',
-    name: 'Primary Spatial Twin (Native Octree LOD)',
+    name: 'Primary Spatial Twin',
     // Full-detail file used if LOD streaming is turned off
     // room_hq.sog with floaters and dark haze removed (original kept alongside)
     asset: '/room_hq_clean.sog',
@@ -155,15 +155,16 @@ export const defaultSceneConfig: SceneConfig = {
  */
 export const playroomSceneConfig: SceneConfig = {
     id: 'playroom',
-    name: 'Playroom (Hybrid: Photogrammetry + Splat)',
+    name: 'Playroom',
     asset: '/scenes/playroom/scene.sog',
     useLod: false,
     splatBudget: 1000000,
     splatBudgetMode: 'limit',
 
     transform: {
-        position: [0, 0, 0],
-        rotation: [0, 0, 0],
+        // Correct residual roll while keeping the starting eye position fixed.
+        position: [0.2813, 0.0246, 0],
+        rotation: [0, 0, 10],
         scale: [1, 1, 1]
     },
 

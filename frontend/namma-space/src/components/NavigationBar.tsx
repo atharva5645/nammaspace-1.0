@@ -8,6 +8,7 @@ interface NavigationBarProps {
     onToggleInfo?: () => void;
     isInfoOpen?: boolean;
     currentSceneId?: string;
+    sceneOptions: { id: string; name: string }[];
     onSelectScene?: (sceneId: string) => void;
 }
 
@@ -18,7 +19,8 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     onReset,
     onToggleInfo,
     isInfoOpen = false,
-    currentSceneId = 'room-001',
+    currentSceneId = 'supermarket-001',
+    sceneOptions,
     onSelectScene,
 }) => {
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -68,8 +70,11 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         >
             {/* Minimal top-left HUD branding */}
             <div className="ns-hud-brand">
-                <h1 className="ns-hud-title">NammaSpace</h1>
-                <span className="ns-hud-tagline">Spatial Digital Twin</span>
+                <span className="ns-brand-mark" aria-hidden="true">N</span>
+                <span className="ns-brand-copy">
+                    <h1 className="ns-hud-title">NammaSpace</h1>
+                    <span className="ns-hud-tagline">Spatial workspace</span>
+                </span>
             </div>
 
             {/* Subtle top-right controls */}
@@ -152,17 +157,16 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                     )}
                 </button>
 
-                {/* Scene selector — switch between supermarket and hall */}
+                {/* Only the three active scenes are available. */}
                 <div className="ns-hud-waypoint">
+                    <span className="ns-scene-status-dot" aria-hidden="true" />
                     <select
                         className="ns-hud-select"
                         onChange={handleSceneChange}
                         value={currentSceneId}
                         aria-label="Select scene"
                     >
-                        <option value="playroom">Playroom (Hybrid)</option>
-                        <option value="room-001">Room-001 Hall</option>
-                        <option value="supermarket-001">Supermarket Aisle</option>
+                        {sceneOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                     </select>
                 </div>
             </div>

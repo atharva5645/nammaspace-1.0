@@ -111,6 +111,7 @@ export class FirstPersonControls extends Script {
     private onWindowBlurBound = this.onWindowBlur.bind(this);
     private onVerticalEventBound = this.onVerticalEvent.bind(this);
     private onResetEventBound = this.onResetEvent.bind(this);
+    private onCameraPositionRequestBound = this.onCameraPositionRequest.bind(this);
 
     initialize() {
         this.applyConfig();
@@ -144,6 +145,7 @@ export class FirstPersonControls extends Script {
         window.addEventListener('keyup', this.onKeyUpBound);
         window.addEventListener('blur', this.onWindowBlurBound);
         window.addEventListener('nammaspace:reset', this.onResetEventBound);
+        window.addEventListener('nammaspace:camera-position-request', this.onCameraPositionRequestBound);
         window.addEventListener(VERTICAL_EVENT, this.onVerticalEventBound);
         window.addEventListener('mousedown', this.onMouseDownBound);
         window.addEventListener('mouseup', this.onMouseUpBound);
@@ -213,6 +215,9 @@ export class FirstPersonControls extends Script {
             (e.target as HTMLElement)?.closest('.ns-hud-header') ||
             (e.target as HTMLElement)?.closest('.ns-info-card') ||
             (e.target as HTMLElement)?.closest('.ns-editor-panel') ||
+            (e.target as HTMLElement)?.closest('.ns-poi-panel') ||
+            (e.target as HTMLElement)?.closest('.ns-poi-marker') ||
+            (e.target as HTMLElement)?.closest('.ns-calibration') ||
             (e.target as HTMLElement)?.closest('.ns-vertical-controls')
         ) {
             return;
@@ -276,6 +281,14 @@ export class FirstPersonControls extends Script {
     private onResetEvent(e: Event) {
         const detail = (e as CustomEvent)?.detail;
         this.reset(detail?.position, detail?.yaw, detail?.pitch, detail?.lookAt);
+    }
+
+    /** Supplies the live camera location to optional navigation modules without changing free-roam controls. */
+    private onCameraPositionRequest(e: Event) {
+        const callback = (e as CustomEvent<{ onPosition?: (position: Vec3Tuple) => void }>).detail?.onPosition;
+        if (typeof callback !== 'function') return;
+        const position = this.entity.getPosition();
+        callback([position.x, position.y, position.z]);
     }
 
     /** Animates the camera to a position/orientation (used by reset and waypoints). */
@@ -507,6 +520,7 @@ export class FirstPersonControls extends Script {
         window.removeEventListener('keyup', this.onKeyUpBound);
         window.removeEventListener('blur', this.onWindowBlurBound);
         window.removeEventListener('nammaspace:reset', this.onResetEventBound);
+        window.removeEventListener('nammaspace:camera-position-request', this.onCameraPositionRequestBound);
         window.removeEventListener(VERTICAL_EVENT, this.onVerticalEventBound);
         window.removeEventListener('mousedown', this.onMouseDownBound);
         window.removeEventListener('mouseup', this.onMouseUpBound);
