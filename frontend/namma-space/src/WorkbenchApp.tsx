@@ -13,6 +13,7 @@ export default function WorkbenchApp() {
     const openDemo = () => {
         const url = new URL(window.location.href);
         url.searchParams.set('view', 'demo');
+        url.searchParams.set('scene', 'playroom');
         window.history.pushState({}, '', url.toString());
         setShowDemo(true);
     };
