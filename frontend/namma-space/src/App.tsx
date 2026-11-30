@@ -8,7 +8,6 @@ import { RoomInfoCard } from './components/RoomInfoCard';
 import { EditorPanel } from './components/EditorPanel';
 import { VerticalControls } from './components/VerticalControls';
 import { PoiSearch } from './components/PoiSearch';
-import { PlayroomNavigationPanel } from './components/PlayroomNavigationPanel';
 import { VenueCalibration } from './components/VenueCalibration';
 import type { CalibrationPoint } from './components/VenueCalibration';
 import { planRoute, worldToFloorMap } from './navigation/routePlanner';
@@ -77,8 +76,6 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
     const [poiOutlineColors, setPoiOutlineColors] = useState<Record<string, string>>(readOutlineColors);
     useEffect(() => { localStorage.setItem(outlineColorStorageKey, JSON.stringify(poiOutlineColors)); }, [poiOutlineColors]);
     const [routeWorldPoints, setRouteWorldPoints] = useState<Vec3Tuple[]>([]);
-    const [navigationStatus, setNavigationStatus] = useState<string | null>(null);
-    const [navigationDebug, setNavigationDebug] = useState(false);
     const [calibrationMap, setCalibrationMap] = useState<FloorMapTransform | null>(null);
     const [calibrationBoxHeight, setCalibrationBoxHeight] = useState<number | null>(null);
     const [calibrationActive, setCalibrationActive] = useState(false);
@@ -141,8 +138,6 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             setIsEditorOpen(false);
             setSelectedPoi(null);
             setRouteWorldPoints([]);
-            setNavigationStatus(null);
-            setNavigationDebug(false);
             setCalibrationMap(null);
             setCalibrationBoxHeight(null);
             setCalibrationActive(false);
@@ -234,13 +229,11 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
 
     const stopNavigation = useCallback(() => {
         setRouteWorldPoints([]);
-        setNavigationStatus(null);
     }, []);
 
     const calculateRoute = useCallback((destination: VenuePoi) => {
         if (!runtimeNavigation?.enabled || !destination.floorMapPosition) {
             setRouteWorldPoints([]);
-            setNavigationStatus('Add a floor map and at least three same-named walkable boundary points in Coordinate calibration.');
             return;
         }
         window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
@@ -248,7 +241,6 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onPosition: (position: Vec3Tuple) => {
                     const result = planRoute(runtimeNavigation, position, destination.floorMapPosition!);
                     setRouteWorldPoints(result.plan?.worldPoints ?? []);
-                    setNavigationStatus(result.reason);
                 }
             }
         }));
@@ -265,7 +257,6 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         if (document.pointerLockElement) document.exitPointerLock();
         if (!poi.viewerPosition) {
             setRouteWorldPoints([]);
-            setNavigationStatus(null);
             return;
         }
 
@@ -273,10 +264,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             calculateRoute(poi);
             return;
         }
-        if (scene.id === 'playroom') {
-            setNavigationStatus('This POI needs a floor-map position before navigation can start.');
-            return;
-        }
+        if (scene.id === 'playroom') return;
         if (poi.viewpoint && poi.coordinateStatus === 'verified') window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
     }, [calculateRoute, scene.id]);
 
@@ -290,7 +278,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 selectedOutlineColor={selectedOutlineColor}
                 onSelectPoi={handleSelectPoi}
                 routeWorldPoints={routeWorldPoints}
-                navigationDebug={navigationDebug && scene.id === 'playroom'}
+                navigationDebug={false}
                 calibrationMap={calibrationActive || showDraftFloorOutline ? calibrationMap : null}
                 calibrationBoxHeight={calibrationActive ? calibrationBoxHeight : null}
                 calibrationPoints={calibrationActive || showDraftFloorOutline ? calibrationPoints : []}
@@ -329,17 +317,6 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onClear={() => { setSelectedPoi(null); stopNavigation(); }}
             />
 
-            {scene.id === 'playroom' && scene.routeNavigation && (
-                <PlayroomNavigationPanel
-                    config={runtimeNavigation ?? scene.routeNavigation}
-                    selectedPoi={selectedPoi}
-                    routeActive={routeWorldPoints.length > 1}
-                    status={navigationStatus}
-                    debugVisible={navigationDebug}
-                    onToggleDebug={() => setNavigationDebug((visible) => !visible)}
-                    onStop={stopNavigation}
-                />
-            )}
             <VenueCalibration key={scene.id} sceneId={scene.id} sceneName={scene.name}
                 onMapChange={updateCalibrationMap} onBoxHeightChange={setCalibrationBoxHeight}
                 onPointsChange={handleCalibrationPointsChange} onActiveChange={(active) => {

@@ -633,9 +633,8 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
             (e.target as HTMLElement)?.closest('.ns-info-card') ||
             (e.target as HTMLElement)?.closest('.ns-editor-panel') ||
             (e.target as HTMLElement)?.closest('.ns-poi-panel') ||
-            (e.target as HTMLElement)?.closest('.ns-poi-marker')
-            || (e.target as HTMLElement)?.closest('.ns-playroom-navigation')
-            || (e.target as HTMLElement)?.closest('.ns-calibration')
+            (e.target as HTMLElement)?.closest('.ns-poi-marker') ||
+            (e.target as HTMLElement)?.closest('.ns-calibration')
         ) {
             return;
         }

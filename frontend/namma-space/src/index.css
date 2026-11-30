@@ -230,16 +230,6 @@ body {
 .ns-minimap-ring { fill: none; stroke: #26333c; stroke-width: 12; filter: drop-shadow(0 0 1px #000); }
 .ns-minimap-player { fill: #fff; stroke: #111820; stroke-width: 2.5; filter: drop-shadow(0 2px 3px rgba(0,0,0,.9)); transition: transform 40ms linear; }
 .ns-minimap-north { fill: rgba(255,255,255,.78); font-size: 10px; font-weight: 800; }
-.ns-playroom-navigation { position: absolute; right: 20px; bottom: 102px; z-index: 24; width: min(300px, calc(100vw - 40px)); padding: 12px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-md); background: var(--ns-panel-bg); backdrop-filter: blur(var(--ns-panel-blur)); -webkit-backdrop-filter: blur(var(--ns-panel-blur)); box-shadow: 0 12px 30px rgba(0,0,0,.28); }
-.ns-playroom-nav-heading { display: flex; justify-content: space-between; gap: 10px; color: var(--ns-text-main); font-size: 11px; font-weight: 700; }
-.ns-playroom-nav-heading i { color: #fbbf24; font-size: 9px; font-style: normal; text-transform: uppercase; letter-spacing: .04em; }
-.ns-playroom-navigation p { margin: 8px 0; color: var(--ns-text-muted); font-size: 11px; line-height: 1.4; }
-.ns-playroom-navigation p strong { color: var(--ns-text-main); }
-.ns-playroom-navigation small { display: block; margin-top: 8px; color: var(--ns-text-dim); font-size: 9px; line-height: 1.4; }
-.ns-playroom-navigation code { color: #bfdbfe; font-size: 9px; }
-.ns-playroom-nav-stop,.ns-playroom-nav-debug { border: 1px solid rgba(96,165,250,.38); border-radius: 6px; color: #dbeafe; background: rgba(59,130,246,.18); padding: 7px 9px; font: inherit; font-size: 10px; font-weight: 650; cursor: pointer; }
-.ns-playroom-nav-debug { margin-top: 2px; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); color: var(--ns-text-muted); }
-.ns-playroom-nav-debug:disabled { opacity: .48; cursor: not-allowed; }
 .ns-calibration { position: absolute; z-index: 26; right: 20px; bottom: 20px; width: min(390px, calc(100vw - 40px)); max-height: 62vh; overflow: auto; padding: 10px; border: 1px solid var(--ns-panel-border); border-radius: 10px; background: rgba(18,20,28,.94); color: var(--ns-text-main); font-size: 11px; }
 .ns-poi-pick-mode canvas { cursor: crosshair; }
 .ns-poi-pick-preview { position: absolute; z-index: 25; transform: translate(-50%, -50%); color: #ffdf69; font-size: 28px; font-weight: 800; line-height: 1; text-shadow: 0 0 3px #000, 0 0 8px #000; pointer-events: none; }
@@ -288,7 +278,6 @@ body {
 .ns-calibration-vector label { flex: 1; min-width: 0; }
 
 @media (max-width: 640px) { .ns-poi-panel { top: 74px; left: 12px; width: min(290px, calc(100vw - 24px)); } }
-@media (max-width: 640px) { .ns-playroom-navigation { right: 12px; bottom: 94px; width: min(290px, calc(100vw - 24px)); } }
 
 /* ==================================================
    ROOM INFO CARD
@@ -1189,7 +1178,6 @@ body {
 .ns-hud-select option { color: #e8edf6; background: #101827; }
 
 .ns-poi-panel,
-.ns-playroom-navigation,
 .ns-info-card,
 .ns-calibration {
     border-color: var(--ns-panel-border);
@@ -1248,12 +1236,6 @@ body {
 .ns-poi-setup-note { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; padding: 11px 16px 13px; border-top: 1px solid rgba(148,163,184,.12); color: #8997aa; font-size: 9px; }
 .ns-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ns-warning); box-shadow: 0 0 0 3px rgba(251,191,36,.1); }
 .ns-status-dot.is-ready { background: var(--ns-success); box-shadow: 0 0 0 3px rgba(52,211,153,.1); }
-
-.ns-playroom-navigation { width: min(326px, calc(100vw - 48px)); padding: 14px; border-radius: 14px; }
-.ns-playroom-nav-heading { align-items: center; font-size: 11px; }
-.ns-playroom-nav-heading i { padding: 4px 7px; border: 1px solid rgba(251,191,36,.2); border-radius: 999px; background: rgba(251,191,36,.08); font-size: 8px; }
-.ns-playroom-nav-stop, .ns-playroom-nav-debug { min-height: 32px; border-radius: 8px; transition: background .16s, border-color .16s; }
-.ns-playroom-nav-stop { border-color: rgba(91,141,239,.5); background: rgba(91,141,239,.22); }
 
 .ns-calibration { top: 86px; right: 24px; bottom: auto; width: min(430px, calc(100vw - 48px)); max-height: calc(100vh - 110px); padding: 12px; border-radius: 16px; scrollbar-color: #445069 transparent; }
 .ns-calibration > button:first-child { width: 100%; min-height: 38px; margin: 0; border-color: rgba(148,163,184,.2); border-radius: 10px; color: #d9e2ef; background: rgba(148,163,184,.08); font-weight: 650; }
@@ -1319,7 +1301,6 @@ body {
     .ns-hud-select { width: 112px; min-width: 0; }
     .ns-poi-panel { right: 12px; width: auto; max-height: calc(100vh - 164px); }
     .ns-poi-results { max-height: min(220px, calc(100vh - 390px)); }
-    .ns-playroom-navigation { right: 12px; bottom: 82px; width: calc(100vw - 24px); }
     .ns-navigation-minimap { left: 12px; bottom: 76px; width: 150px; height: 150px; }
     .ns-explore-prompt { bottom: 12px; width: max-content; max-width: calc(100vw - 24px); }
 }
