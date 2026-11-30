@@ -221,7 +221,7 @@ body {
 .ns-navigation-walkable { stroke: rgba(34,197,94,.9); stroke-width: 2; stroke-dasharray: 3 3; }
 .ns-navigation-obstacle { stroke: rgba(239,68,68,.95); stroke-width: 3; stroke-dasharray: 7 3; }
 .ns-navigation-destination { fill: #f59e0b; stroke: #fff7ed; stroke-width: 3; filter: drop-shadow(0 0 6px rgba(245,158,11,.85)); }
-.ns-navigation-minimap { position: absolute; left: 24px; bottom: 92px; z-index: 23; display: grid; width: 190px; height: 190px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: #0a0f14; box-shadow: 0 10px 36px rgba(0,0,0,.55), inset 0 0 0 5px rgba(0,0,0,.58); overflow: hidden; pointer-events: none; }
+.ns-navigation-minimap { position: absolute; left: 24px; bottom: 64px; z-index: 23; display: grid; width: 190px; height: 190px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: #0a0f14; box-shadow: 0 10px 36px rgba(0,0,0,.55), inset 0 0 0 5px rgba(0,0,0,.58); overflow: hidden; pointer-events: none; }
 .ns-navigation-minimap svg { width: 100%; height: 100%; }
 .ns-minimap-ground { fill: url(#ns-navigation-minimap-ground); }
 .ns-minimap-map-area { fill: #2b353d; stroke: #43515b; stroke-width: 2; }
@@ -1306,6 +1306,10 @@ body {
     .ns-poi-panel { top: 76px; left: 12px; width: min(340px, calc(100vw - 24px)); }
     .ns-calibration { top: 76px; right: 12px; bottom: auto; width: min(410px, calc(100vw - 24px)); max-height: calc(100vh - 88px); }
     .ns-vertical-controls { right: 12px; }
+}
+
+@media (max-height: 720px) {
+    .ns-navigation-minimap { bottom: 60px; width: 150px; height: 150px; }
 }
 
 @media (max-width: 560px) {
