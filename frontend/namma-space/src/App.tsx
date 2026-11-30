@@ -11,8 +11,8 @@ import { PoiSearch } from './components/PoiSearch';
 import { PlayroomNavigationPanel } from './components/PlayroomNavigationPanel';
 import { VenueCalibration } from './components/VenueCalibration';
 import type { CalibrationPoint } from './components/VenueCalibration';
-import { planRoute } from './navigation/routePlanner';
-import type { FloorMapTransform, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
+import { planRoute, worldToFloorMap } from './navigation/routePlanner';
+import type { FloorMapTransform, NavigationPolygon, RouteNavigationConfig, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
 
 export interface ExistingViewerProps {
     onBackToWorkbench?: () => void;
@@ -30,6 +30,20 @@ function readOutlineColors(): Record<string, string> {
         return Object.fromEntries(Object.entries(saved).filter(([, color]) =>
             typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) as Record<string, string>;
     } catch { return {}; }
+}
+
+function calibrationPolygons(points: CalibrationPoint[], role: 'walkable' | 'obstacle', navigation: RouteNavigationConfig): NavigationPolygon[] {
+    const groups = new Map<string, CalibrationPoint[]>();
+    points.filter((point) => point.role === role).forEach((point) => {
+        const key = point.name.trim().toLocaleLowerCase();
+        groups.set(key, [...(groups.get(key) ?? []), point]);
+    });
+    return [...groups.entries()].flatMap(([name, vertices]) => {
+        if (vertices.length < 3) return [];
+        const projected = vertices.map((vertex) => worldToFloorMap(navigation, vertex.position));
+        if (projected.some((point) => !point)) return [];
+        return [{ id: `${role}-${name || crypto.randomUUID()}`, points: projected as [number, number][] }];
+    });
 }
 
 export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
@@ -74,6 +88,14 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         setCalibrationPointsByScene((current) => current[sourceSceneId] === points
             ? current : { ...current, [sourceSceneId]: points });
     }, []);
+    const runtimeNavigation = useMemo<RouteNavigationConfig | undefined>(() => {
+        const configured = scene.routeNavigation;
+        if (scene.id !== 'playroom' || !configured || !calibrationMap) return configured;
+        const withMap = { ...configured, map: calibrationMap };
+        const walkableAreas = calibrationPolygons(calibrationPoints, 'walkable', withMap);
+        const obstacles = calibrationPolygons(calibrationPoints, 'obstacle', withMap);
+        return { ...withMap, walkableAreas, obstacles, enabled: walkableAreas.length > 0 };
+    }, [calibrationMap, calibrationPoints, scene]);
     const selectedIsCurrentDraft = selectedPoi?.coordinateStatus === 'draft' &&
         selectedPoi.id.startsWith(`${scene.id}-draft-`);
     const showDraftFloorOutline = selectedIsCurrentDraft && !selectedPoi?.draftOutline;
@@ -87,14 +109,17 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             category: point.category?.trim() || 'Uncategorized',
             viewerPosition: [...point.position] as Vec3Tuple,
             draftOutline: point.outline?.map((corner) => [...corner] as Vec3Tuple),
-            floorMapPosition: null,
+            floorMapPosition: runtimeNavigation ? worldToFloorMap(runtimeNavigation, point.position) : null,
             viewpoint: null,
             coordinateStatus: 'draft'
-        })), [calibrationPoints, scene.id]);
-    const viewerScene = useMemo(() => draftPois.length ? {
+        })), [calibrationPoints, runtimeNavigation, scene.id]);
+    const viewerScene = useMemo(() => ({
         ...displayedScene,
-        pois: [...(displayedScene.pois ?? []).filter((poi) => poi.coordinateStatus !== 'placeholder'), ...draftPois]
-    } : displayedScene, [displayedScene, draftPois]);
+        routeNavigation: runtimeNavigation,
+        pois: draftPois.length
+            ? [...(displayedScene.pois ?? []).filter((poi) => poi.coordinateStatus !== 'placeholder'), ...draftPois]
+            : displayedScene.pois
+    }), [displayedScene, draftPois, runtimeNavigation]);
     const [poiPickMode, setPoiPickMode] = useState(false);
     const [poiPickDistance, setPoiPickDistance] = useState(2);
     const [poiPickPosition, setPoiPickPosition] = useState<Vec3Tuple | null>(null);
@@ -212,34 +237,48 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         setNavigationStatus(null);
     }, []);
 
+    const calculateRoute = useCallback((destination: VenuePoi) => {
+        if (!runtimeNavigation?.enabled || !destination.floorMapPosition) {
+            setRouteWorldPoints([]);
+            setNavigationStatus('Add a floor map and at least three same-named walkable boundary points in Coordinate calibration.');
+            return;
+        }
+        window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
+            detail: {
+                onPosition: (position: Vec3Tuple) => {
+                    const result = planRoute(runtimeNavigation, position, destination.floorMapPosition!);
+                    setRouteWorldPoints(result.plan?.worldPoints ?? []);
+                    setNavigationStatus(result.reason);
+                }
+            }
+        }));
+    }, [runtimeNavigation]);
+
+    useEffect(() => {
+        if (scene.id !== 'playroom' || routeWorldPoints.length < 2 || !selectedPoi?.floorMapPosition || !runtimeNavigation?.enabled) return;
+        const timer = window.setInterval(() => calculateRoute(selectedPoi), 800);
+        return () => window.clearInterval(timer);
+    }, [calculateRoute, routeWorldPoints.length, runtimeNavigation?.enabled, scene.id, selectedPoi]);
+
     const handleSelectPoi = useCallback((poi: VenuePoi) => {
         setSelectedPoi(poi);
         if (document.pointerLockElement) document.exitPointerLock();
-        // Drafts can be inspected in search and on the model, but never drive the camera or route.
-        if (!poi.viewerPosition || !poi.viewpoint || poi.coordinateStatus !== 'verified') {
+        if (!poi.viewerPosition) {
             setRouteWorldPoints([]);
             setNavigationStatus(null);
             return;
         }
 
-        const navigation = scene.id === 'playroom' ? scene.routeNavigation : undefined;
-        if (navigation?.enabled && poi.floorMapPosition) {
-            window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
-                detail: {
-                    onPosition: (position: Vec3Tuple) => {
-                        const result = planRoute(navigation, position, poi.floorMapPosition!);
-                        setRouteWorldPoints(result.plan?.worldPoints ?? []);
-                        setNavigationStatus(result.reason);
-                    }
-                }
-            }));
+        if (scene.id === 'playroom' && poi.floorMapPosition) {
+            calculateRoute(poi);
             return;
         }
-        if (scene.id === 'playroom' && navigation && !navigation.enabled) {
-            setNavigationStatus('Playroom route guidance is disabled until its measured floor map, walkable areas, and obstacles are configured.');
+        if (scene.id === 'playroom') {
+            setNavigationStatus('This POI needs a floor-map position before navigation can start.');
+            return;
         }
-        window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
-    }, [scene]);
+        if (poi.viewpoint && poi.coordinateStatus === 'verified') window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
+    }, [calculateRoute, scene.id]);
 
     return (
         <main className="ns-app-root">
@@ -292,7 +331,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
 
             {scene.id === 'playroom' && scene.routeNavigation && (
                 <PlayroomNavigationPanel
-                    config={scene.routeNavigation}
+                    config={runtimeNavigation ?? scene.routeNavigation}
                     selectedPoi={selectedPoi}
                     routeActive={routeWorldPoints.length > 1}
                     status={navigationStatus}

@@ -298,6 +298,7 @@ export type ViewerCanvasProps = {
 
 type MarkerProjection = { id: string; x: number; y: number };
 type RouteProjection = { width: number; height: number; paths: { kind: string; points: MarkerProjection[] }[] };
+type NavigationPose = { position: Vec3Tuple; forward: Vec3Tuple; movement: Vec3Tuple };
 
 /** Connect four picked corners around their visible perimeter, regardless of the role labels they were given. */
 function orderOutlineCorners(corners: Vec3Tuple[], camera: { worldToScreen: (world: Vec3, screen: Vec3) => Vec3 }): Vec3Tuple[] {
@@ -323,10 +324,9 @@ function orderOutlineCorners(corners: Vec3Tuple[], camera: { worldToScreen: (wor
 }
 
 /** Place direction chevrons at regular screen-space intervals along a planned route. */
-function routeArrows(points: MarkerProjection[]): { x: number; y: number; angle: number }[] {
+function routeArrows(points: MarkerProjection[], spacing = 90, initialOffset = 60): { x: number; y: number; angle: number }[] {
     const arrows: { x: number; y: number; angle: number }[] = [];
-    const spacing = 90;
-    let distanceToNext = 60;
+    let distanceToNext = initialOffset;
     for (let i = 1; i < points.length; i++) {
         const start = points[i - 1], end = points[i];
         const dx = end.x - start.x, dy = end.y - start.y;
@@ -340,6 +340,85 @@ function routeArrows(points: MarkerProjection[]): { x: number; y: number; angle:
         distanceToNext -= length;
     }
     return arrows;
+}
+
+function NavigationTracker({ active, onPose }: { active: boolean; onPose: (pose: NavigationPose | null) => void }) {
+    const app = useApp();
+    useEffect(() => {
+        if (!app || !active) { onPose(null); return; }
+        let lastUpdate = 0;
+        let previousPosition: Vec3Tuple | null = null;
+        const update = () => {
+            const now = performance.now();
+            if (now - lastUpdate < 40) return;
+            const camera = app.root.findByName('camera') as unknown as { getPosition: () => Vec3; forward: Vec3 } | null;
+            if (!camera) return;
+            const position = camera.getPosition();
+            const forward = camera.forward;
+            const currentPosition: Vec3Tuple = [position.x, position.y, position.z];
+            const movement: Vec3Tuple = previousPosition
+                ? [currentPosition[0] - previousPosition[0], currentPosition[1] - previousPosition[1], currentPosition[2] - previousPosition[2]]
+                : [0, 0, 0];
+            previousPosition = currentPosition;
+            lastUpdate = now;
+            onPose({ position: currentPosition, forward: [forward.x, forward.y, forward.z], movement });
+        };
+        app.on('update', update);
+        update();
+        return () => { app.off('update', update); onPose(null); };
+    }, [active, app, onPose]);
+    return null;
+}
+
+function NavigationMinimap({ pose, bounds }: { pose: NavigationPose; bounds: SceneConfig['bounds'] }) {
+    const size = 190;
+    const center = size / 2;
+    const padding = 25;
+    const mapWidth = Math.max(0.001, bounds.max[0] - bounds.min[0]);
+    const mapHeight = Math.max(0.001, bounds.max[2] - bounds.min[2]);
+    const mapScale = Math.min((size - padding * 2) / mapWidth, (size - padding * 2) / mapHeight);
+    const mapPixelWidth = mapWidth * mapScale;
+    const mapPixelHeight = mapHeight * mapScale;
+    const mapLeft = center - mapPixelWidth / 2;
+    const mapTop = center - mapPixelHeight / 2;
+    const toMapPoint = (point: Vec3Tuple): MarkerProjection => ({
+        id: '',
+        x: mapLeft + (point[0] - bounds.min[0]) * mapScale,
+        y: mapTop + (point[2] - bounds.min[2]) * mapScale
+    });
+    const player = toMapPoint(pose.position);
+    const heading = Math.atan2(pose.forward[0], -pose.forward[2]) * 180 / Math.PI;
+    const movementLength = Math.hypot(pose.movement[0], pose.movement[2]);
+    const movementHeading = Math.atan2(pose.movement[0], -pose.movement[2]) * 180 / Math.PI;
+    const isMoving = movementLength > 0.0005;
+    return (
+        <aside className="ns-navigation-minimap" aria-label="Live route minimap">
+            <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Video route and current WASD position">
+                <defs>
+                    <clipPath id="ns-navigation-minimap-clip"><circle cx={center} cy={center} r={center - 7} /></clipPath>
+                    <radialGradient id="ns-navigation-minimap-ground">
+                        <stop offset="0" stopColor="#27313a" />
+                        <stop offset="1" stopColor="#11171c" />
+                    </radialGradient>
+                    <radialGradient id="ns-minimap-motion-glow">
+                        <stop offset="0" stopColor="#22d3ee" stopOpacity=".95" />
+                        <stop offset="1" stopColor="#0ea5e9" stopOpacity="0" />
+                    </radialGradient>
+                    <filter id="ns-minimap-glow-blur"><feGaussianBlur stdDeviation="3" /></filter>
+                </defs>
+                <circle className="ns-minimap-ground" cx={center} cy={center} r={center - 7} />
+                <g clipPath="url(#ns-navigation-minimap-clip)">
+                    <rect className="ns-minimap-map-area" x={mapLeft} y={mapTop} width={mapPixelWidth} height={mapPixelHeight} rx="4" />
+                    <path className="ns-minimap-streets" d={`M ${mapLeft} ${mapTop + mapPixelHeight * .34} H ${mapLeft + mapPixelWidth} M ${mapLeft} ${mapTop + mapPixelHeight * .68} H ${mapLeft + mapPixelWidth} M ${mapLeft + mapPixelWidth * .35} ${mapTop} V ${mapTop + mapPixelHeight} M ${mapLeft + mapPixelWidth * .7} ${mapTop} V ${mapTop + mapPixelHeight}`} />
+                    {isMoving && <ellipse className="ns-minimap-motion-glow" cx="0" cy="13" rx="10" ry="18"
+                        transform={`translate(${player.x} ${player.y}) rotate(${movementHeading})`} />}
+                </g>
+                <circle className="ns-minimap-ring" cx={center} cy={center} r={center - 7} />
+                <path className="ns-minimap-player" d="M 0 -12 L 8 10 L 0 6 L -8 10 Z" transform={`translate(${player.x} ${player.y}) rotate(${heading})`} />
+                <text className="ns-minimap-north" x={center} y="18" textAnchor="middle">N</text>
+            </svg>
+        </aside>
+    );
 }
 
 function PoiPickProjection({ click, distance, onPick, onProject }: {
@@ -471,7 +550,8 @@ function NavigationProjection({ routeWorldPoints, config, debug, boxHeight, four
             const canvas = app.graphicsDevice.canvas;
             if (!camera || !canvas) return;
             const rect = canvas.getBoundingClientRect();
-            const sourcePaths: { kind: string; points: Vec3Tuple[] }[] = routeWorldPoints.length > 1 ? [{ kind: 'route', points: routeWorldPoints }] : [];
+            const sourcePaths: { kind: string; points: Vec3Tuple[] }[] = routeWorldPoints.length > 1
+                ? [{ kind: 'route', points: routeWorldPoints }] : [];
             const orderedPoiOutline = selectedPoiOutline?.length === 4 ? orderOutlineCorners(selectedPoiOutline, camera) : null;
             if (orderedPoiOutline) sourcePaths.push({ kind: 'map', points: [...orderedPoiOutline, orderedPoiOutline[0]] });
             if (debug && config?.map) {
@@ -514,6 +594,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
     const [pickClick, setPickClick] = useState<{ x: number; y: number } | null>(null);
     const [pickProjection, setPickProjection] = useState<MarkerProjection | null>(null);
     const [calibrationMarkers, setCalibrationMarkers] = useState<MarkerProjection[]>([]);
+    const [navigationPose, setNavigationPose] = useState<NavigationPose | null>(null);
     useEffect(() => {
         if (!poiPickMode) {
             setPickClick(null);
@@ -588,6 +669,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
                 <SplatBudgetConfigurator splatBudget={scene.splatBudget} splatBudgetMode={scene.splatBudgetMode} />
                 <PoiProjection pois={visiblePois} onProject={setMarkerPositions} />
                 <CalibrationProjection points={calibrationPoints} onProject={setCalibrationMarkers} />
+                <NavigationTracker active={scene.id === 'playroom'} onPose={setNavigationPose} />
                 {poiPickMode && <PoiPickProjection click={pickClick} distance={poiPickDistance} onPick={onPoiPick} onProject={setPickProjection} />}
                 <NavigationProjection routeWorldPoints={routeWorldPoints} config={projectionConfig} debug={navigationDebug || Boolean(calibrationMap)} boxHeight={calibrationMap ? calibrationBoxHeight : null} fourthCornerOutline={fourthCornerOutline} selectedPoiOutline={selectedPoiOutline} calibrationBoundaries={calibrationBoundaries} onProject={setRouteProjection} />
 
@@ -626,6 +708,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
                     {routeProjection.paths.find((path) => path.kind === 'route')?.points.slice(-1).map((point) => <circle key="destination" className="ns-navigation-destination" cx={point.x} cy={point.y} r="9" />)}
                 </svg>
             )}
+            {scene.id === 'playroom' && navigationPose && <NavigationMinimap pose={navigationPose} bounds={scene.bounds} />}
             <div className="ns-poi-marker-layer" aria-label="Scene POI markers">
                 {markerPositions.filter((marker) => marker.id === selectedPoiId).map((marker) => {
                     const poi = visiblePois.find((entry) => entry.id === marker.id);

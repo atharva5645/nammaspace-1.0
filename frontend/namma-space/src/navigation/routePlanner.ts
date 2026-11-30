@@ -82,6 +82,12 @@ export function planRoute(config: RouteNavigationConfig, startWorld: Vec3Tuple, 
             const next = { x: current.x + dx, y: current.y + dy };
             if (next.x < 0 || next.y < 0 || next.x >= config.gridResolution || next.y >= config.gridResolution || closed.has(key(next))) continue;
             if (!isWalkable(config, [(next.x + 0.5) / config.gridResolution, (next.y + 0.5) / config.gridResolution])) continue;
+            // A diagonal may not squeeze through the corner of a wall or furniture cell.
+            if (dx !== 0 && dy !== 0) {
+                const sideA: FloorMapPosition = [(current.x + dx + 0.5) / config.gridResolution, (current.y + 0.5) / config.gridResolution];
+                const sideB: FloorMapPosition = [(current.x + 0.5) / config.gridResolution, (current.y + dy + 0.5) / config.gridResolution];
+                if (!isWalkable(config, sideA) || !isWalkable(config, sideB)) continue;
+            }
             const tentative = (gScore.get(key(current)) ?? Infinity) + Math.hypot(dx, dy);
             if (tentative < (gScore.get(key(next)) ?? Infinity)) {
                 cameFrom.set(key(next), current); gScore.set(key(next), tentative);
