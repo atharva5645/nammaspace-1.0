@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NammaSpace Round 2 Submission — 8BITS</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #15172a; background: #e9ebf1; font-family: Arial, Helvetica, sans-serif; }
+.page { position: relative; width: 210mm; height: 297mm; margin: 0 auto 9mm; padding: 13mm 18mm 15mm; overflow: hidden; background: #fff; page-break-after: always; }
+.page:last-child { page-break-after: auto; }
+.topline { height: 8mm; padding-top: 2mm; border-bottom: 1px solid #d0d4e5; color: #465177; font-size: 7.5pt; letter-spacing: .02em; }
+.topline b { color: #4560e6; }
+.logo { position: absolute; top: 21mm; right: 18mm; width: 53mm; padding: 0 0 5mm; border-bottom: 1px solid #111; color: #00a947; font: 700 29pt Consolas, monospace; letter-spacing: -.17em; text-align: center; }
+h1 { margin: 12mm 0 2mm; color: #111426; font-size: 31pt; line-height: 1; letter-spacing: -.02em; }
+.subtitle { margin-bottom: 3.5mm; color: #4560e6; font-size: 9.4pt; font-weight: 800; text-transform: uppercase; }
+.lead { width: 130mm; margin: 0 0 7mm; color: #586386; font-size: 11.3pt; line-height: 1.45; }
+.team-id { margin-bottom: 4mm; color: #07a79b; font-size: 10.5pt; }
+h2 { margin: 4mm 0 2.5mm; color: #4961df; font-size: 14.5pt; }
+h3 { margin: 3mm 0 1.8mm; color: #17192c; font-size: 9.5pt; }
+p, li { font-size: 8.3pt; line-height: 1.42; }
+p { margin: 0 0 2.5mm; }
+ul, ol { margin: 1mm 0 2.5mm; padding-left: 5mm; }
+li { margin-bottom: 1mm; }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.table th { padding: 2.1mm 3mm; color: #fff; background: #15182c; text-align: left; }
+.table th:first-child { border-radius: 2.3mm 0 0 2.3mm; }.table th:last-child { border-radius: 0 2.3mm 2.3mm 0; }
+.table td { padding: 1.8mm 3mm; vertical-align: top; line-height: 1.3; }
+.table tr:nth-child(even) td { background: #f0eff8; }
+.table td:first-child { width: 28%; font-weight: 700; }
+.compact td, .compact th { padding: 1.35mm 2.3mm; font-size: 7.1pt; }
+.principle { display: grid; grid-template-columns: 30mm 1fr; gap: 3mm; margin: 3.5mm 0; padding: 4mm; border-radius: 3.5mm; background: #f0eff9; }
+.principle b { color: #4961df; font-size: 8.5pt; }
+.principle span { font-size: 8.1pt; }
+.cards { display: grid; grid-template-columns: repeat(4,1fr); gap: 3.5mm; margin-top: 4mm; }
+.card { min-height: 25mm; padding: 3.5mm; border-radius: 3.5mm; color: #fff; background: #15182c; }
+.card b { display: block; margin-bottom: 1.5mm; font-size: 8.3pt; }.card p { margin: 0; color: #c7cbdb; font-size: 7.2pt; line-height: 1.38; }
+.dot { display: inline-block; width: 3mm; height: 3mm; margin-right: 2mm; border-radius: 50%; background: #5368e7; vertical-align: -.3mm; }
+.dot.teal { background: #24b4aa; }.dot.purple { background: #8158d6; }.dot.amber { background: #ffb13c; }
+.six-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 4mm 5mm; margin: 3mm 0; }
+.stage { min-height: 36mm; padding: 4mm; border-top: 1mm solid #5368e7; background: #fafaff; }
+.stage.teal { border-color: #24b4aa; }.stage.amber { border-color: #ffb13c; }
+.stage .num { display: block; color: #4e63df; font-size: 8pt; font-weight: 800; }.stage b { display: block; margin: 1.5mm 0; font-size: 9pt; }.stage p { margin: 0; color: #606a86; font-size: 7.2pt; }
+.caption { margin: 1mm 0 3mm; color: #5f6884; font-size: 6.4pt; text-align: center; }
+.strip { display: grid; grid-template-columns: repeat(4,1fr); gap: 1mm; margin: 3mm 0 1mm; }
+.strip div { min-height: 22mm; padding: 3mm 2mm; color: #fff; background: #15182c; text-align: center; }
+.strip span { display: block; margin-bottom: 1mm; color: #7f93ff; font-size: 7pt; font-weight: 800; }.strip b { font-size: 8pt; }.strip small { display: block; margin-top: 1.2mm; color: #c6cada; font-size: 6.5pt; line-height: 1.3; }
+.three { display: grid; grid-template-columns: repeat(3,1fr); gap: 5mm; margin: 3mm 0; }
+.three div { padding-top: 3mm; border-top: 1px solid #cfd4e4; }.three b { color: #4961df; font-size: 8.5pt; }.three p { margin-top: 1.5mm; color: #5c6683; font-size: 7.2pt; }
+.diagram { margin: 3mm 0; padding: 4mm; border: 1px solid #d1d6e7; background: #fbfbfe; }
+.flow { display: flex; align-items: center; gap: 1.5mm; }
+.node { flex: 1; padding: 3.5mm 2mm; border-radius: 2.5mm; color: #fff; background: #15182c; text-align: center; font-size: 7.2pt; font-weight: 700; }
+.node.blue { background: #5066e0; }.node.teal { background: #20a79e; }.node.amber { color: #2b220e; background: #ffb33f; }
+.arrow { color: #5166df; font-size: 16pt; font-weight: 800; }
+.code { padding: 3mm; border-radius: 2mm; color: #e5ebff; background: #15182c; font: 6.8pt Consolas, monospace; line-height: 1.45; white-space: pre-wrap; }
+.metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 4mm; margin: 4mm 0; text-align: center; }
+.metrics b { display: block; color: #4861df; font-size: 14pt; }.metrics span { color: #66708c; font-size: 7pt; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.warning { padding: 3.5mm; border-left: 1.5mm solid #ffb33f; background: #fff8e9; font-size: 7.4pt; line-height: 1.4; }
+.link { display: grid; grid-template-columns: 12mm 1fr 24mm; gap: 4mm; align-items: center; margin: 4mm 0; padding: 5mm; border: 1px solid #d8dced; border-radius: 3.5mm; }
+.link .num { color: #4961df; font-size: 16pt; font-weight: 800; }.link b { display: block; font-size: 9.5pt; }.link a { color: #4257ca; font-size: 7.7pt; word-break: break-all; }.pill { padding: 2.5mm; border-radius: 4mm; color: #fff; background: #15182c; text-align: center; font-size: 6.7pt; font-weight: 800; }
+.footer { position: absolute; left: 18mm; right: 18mm; bottom: 7mm; display: flex; justify-content: space-between; padding-top: 2mm; border-top: 1px solid #cdd2e3; color: #3f4a73; font-size: 7pt; }
+@media screen { .page { box-shadow: 0 2mm 8mm rgba(20,25,50,.16); } }
+</style>
+</head>
+<body>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<div class="logo">8b:ts</div>
+<h1>NammaSpace</h1>
+<div class="subtitle">Spatial POIs, search & obstacle-aware desktop navigation</div>
+<p class="lead">Search a reconstructed room, select a destination and follow a live floor route—straight from the browser.</p>
+<div class="team-id">Team ID TM-C3041549728</div>
+
+<h2>1. Team Information</h2>
+<table class="table"><tr><th>Field</th><th>Details</th></tr>
+<tr><td>Team name</td><td>8BITS</td></tr><tr><td>Institution</td><td>VTU UNIVERSITY</td></tr>
+<tr><td>Team leader</td><td>ATHARVA KOLEKAR</td></tr><tr><td>Members</td><td>Atharva K, Adesh S, Hrishikesh MD, Pranav D</td></tr>
+<tr><td>Target environment</td><td>Indoor rooms and stores, with Playroom as the Round 2 navigation pilot</td></tr>
+<tr><td>Technology stack</td><td>React + TypeScript, PlayCanvas, venue POI catalog, calibrated floor map, A* routing</td></tr></table>
+
+<h2>Abstract</h2>
+<p>Round 1 turned ordinary captures into photorealistic Gaussian Splat scenes that run in a browser. Round 2 makes those scenes useful as places: every venue owns searchable Points of Interest, a calibrated 2D floor mapping and explicit walkable and blocked polygons. Selecting a destination starts an A* route from the live first-person camera and draws floor guidance without disabling WASD or mouse controls.</p>
+<ul><li><b>Problem.</b> A visual reconstruction alone cannot tell a visitor where an item is or how to walk around furniture.</li>
+<li><b>Spatial layer.</b> Typed POIs store venue-specific world XYZ and normalized floor-map coordinates.</li>
+<li><b>Navigation layer.</b> A* searches only configured walkable cells and rejects obstacle cells.</li>
+<li><b>Output.</b> Active-scene search, clickable markers, route chevrons, destination marker, live replanning and stop control.</li></ul>
+<div class="principle"><b>Core principle</b><span>The Gaussian splat is the visual layer; calibrated polygons are the navigation layer. Scene bounds are never assumed walkable.</span></div>
+<div class="cards">
+<div class="card"><b><i class="dot"></i>Spatial Index</b><p>Venue-specific world and floor coordinates.</p></div>
+<div class="card"><b><i class="dot teal"></i>POI Search</b><p>Name/category search and 3D markers.</p></div>
+<div class="card"><b><i class="dot purple"></i>A* Navigation</b><p>Floor planning with obstacle rejection.</p></div>
+<div class="card"><b><i class="dot amber"></i>Live Guidance</b><p>Route, arrows, destination and replan.</p></div>
+</div>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 1 of 6</span></div>
+</section>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<h2>2. System Architecture</h2>
+<p>Round 2 extends the existing shared viewer without changing trained models. The browser combines the immutable SOG visual asset with typed semantic and navigation data.</p>
+<div class="six-grid">
+<div class="stage"><span class="num">1 AUTHOR</span><b>Coordinate calibration</b><p>Pick floor origin, axes, polygon vertices and POI anchors in the 3D view.</p></div>
+<div class="stage"><span class="num">2 MAP</span><b>World-to-floor transform</b><p>Convert PlayCanvas XYZ into normalized venue floor coordinates.</p></div>
+<div class="stage teal"><span class="num">3 INDEX</span><b>Venue POI catalog</b><p>Stable IDs, names, categories, marker positions and coordinate status.</p></div>
+<div class="stage teal"><span class="num">4 SEARCH</span><b>Active-scene discovery</b><p>Filter only the current venue by POI name or category.</p></div>
+<div class="stage amber"><span class="num">5 PLAN</span><b>A* route planner</b><p>Search walkable cells, avoid obstacles and reject blocked diagonal corners.</p></div>
+<div class="stage amber"><span class="num">6 GUIDE</span><b>PlayCanvas overlay</b><p>Render floor route, chevrons, destination, status and live minimap pose.</p></div>
+</div>
+<div class="caption">Figure 1. Round 2 system architecture, left to right, top row then bottom row.</div>
+
+<div class="diagram"><h3>Data & validation layer</h3><div class="two"><div><b>Inputs</b><p>Matching scene ID · Origin/X/Y floor points · Named walkable polygons · Named obstacle polygons · POI name/category/XYZ</p></div><div><b>Outputs</b><p>Normalized POI UV · Runtime navigation config · Route world points · Guidance state · Explicit failure reason</p></div></div></div>
+
+<div class="three">
+<div><b>Venue isolation</b><p>Room-001, Supermarket-001 and Playroom never share POI coordinates or transforms.</p></div>
+<div><b>Safe activation</b><p>Routing stays unavailable until a valid map and at least one walkable polygon exist.</p></div>
+<div><b>Modular runtime</b><p>Catalog, authoring, planner, viewer projection and controls stay separate.</p></div>
+</div>
+
+<table class="table compact"><tr><th>Layer</th><th>Key technologies</th><th>Output</th></tr>
+<tr><td>Visual scene</td><td>PlayCanvas, @playcanvas/react, SOG</td><td>Photorealistic browser twin</td></tr>
+<tr><td>Spatial authoring</td><td>React, TypeScript, localStorage</td><td>Draft points and polygons</td></tr>
+<tr><td>Navigation</td><td>World/floor transform, point-in-polygon, A*</td><td>Obstacle-aware route</td></tr>
+<tr><td>Guidance</td><td>SVG projection, live camera sampling</td><td>Route, arrows, destination, minimap</td></tr></table>
+<div class="warning"><b>Readiness rule.</b> A Gaussian splat is never treated as collision geometry. Browser calibration remains visibly marked draft until its alignment and routes are checked.</div>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 2 of 6</span></div>
+</section>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<h2>3. POI & Navigation Pipeline</h2>
+<p>The implementation is a gated sequence. Each stage produces typed data consumed by the next; incomplete geometry produces a visible unavailable state rather than a false route.</p>
+<div class="strip">
+<div><span>01</span><b>Floor axes</b><small>Origin, X end, Y end</small></div><div><span>02</span><b>Walkable regions</b><small>≥3 same-named vertices</small></div><div><span>03</span><b>Obstacles</b><small>Walls and furniture polygons</small></div><div><span>04</span><b>POI anchors</b><small>Name, category, XYZ</small></div>
+</div>
+<div class="strip">
+<div><span>05</span><b>Spatial index</b><small>XYZ → normalized UV</small></div><div><span>06</span><b>Search</b><small>Active venue only</small></div><div><span>07</span><b>A* route</b><small>Valid grid cells only</small></div><div><span>08</span><b>Live guidance</b><small>Replan while walking</small></div>
+</div>
+<div class="caption">Figure 2. POI authoring-to-navigation pipeline, top row then bottom row.</div>
+
+<div class="three"><div><b>Typed</b><p>Stable interfaces for POIs, floor maps, navigation polygons and route plans.</p></div><div><b>Gated</b><p>No map or walkable polygon means no route and a clear setup message.</p></div><div><b>Reproducible</b><p>Repository branch, focused commits and deterministic grid planner.</p></div></div>
+
+<h2>POI data contract</h2>
+<table class="table compact"><tr><th>Field</th><th>Purpose</th><th>Gate</th></tr>
+<tr><td>id</td><td>Stable venue-qualified key</td><td>Required</td></tr><tr><td>name / category</td><td>Search and visible details</td><td>Required for authored POI</td></tr>
+<tr><td>viewerPosition</td><td>3D marker in viewer world space</td><td>Finite XYZ</td></tr><tr><td>floorMapPosition</td><td>A* destination in normalized floor space</td><td>Matching map required</td></tr>
+<tr><td>viewpoint</td><td>Optional nearby published camera pose</td><td>Required for jump view</td></tr><tr><td>coordinateStatus</td><td>placeholder / draft / verified</td><td>Always visible</td></tr></table>
+
+<h2>Runtime gates</h2>
+<table class="table compact"><tr><th>Stage</th><th>Quality gate</th></tr>
+<tr><td>Floor transform</td><td>Positive width/height, unit axes, near-orthogonal directions</td></tr>
+<tr><td>Polygon group</td><td>At least three same-named points; invalid groups ignored</td></tr>
+<tr><td>Destination</td><td>POI has viewer position and derived floor position</td></tr>
+<tr><td>Route</td><td>Start and goal snap to valid cells; connected search path exists</td></tr>
+<tr><td>Guidance</td><td>Only render when planner returns world points</td></tr></table>
+
+<div class="principle"><b>Why the gates matter</b><span>Floor and furniture coordinates are venue-specific. Rejecting incomplete data is safer than drawing a visually convincing route through an unreviewed wall.</span></div>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 3 of 6</span></div>
+</section>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<h2>4. Calibration & POI Authoring SOP</h2>
+<p>Accurate navigation begins with a repeatable authoring routine. The operator uses the same point picker for the floor frame, destinations, walkable boundaries and obstacles.</p>
+<div class="strip"><div><span>1</span><b>Set origin</b><small>Choose one physical floor corner</small></div><div><span>2</span><b>Set axes</b><small>Pick floor X and perpendicular Y ends</small></div><div><span>3</span><b>Mark geometry</b><small>Walkable and obstacle vertices</small></div><div><span>4</span><b>Verify routes</b><small>Inspect overlays against model</small></div></div>
+
+<div class="diagram"><h3>Draft floor coordinate frame</h3><div class="flow"><div class="node">Origin (0,0)</div><div class="arrow">→</div><div class="node blue">X end (1,0)</div><div class="arrow">↘</div><div class="node amber">Opposite corner</div></div><div style="height:3mm"></div><div class="flow"><div class="node teal">Y end (0,1)</div><div class="arrow">↑</div><div class="node" style="flex:2">world = origin + X(u·width) + Y(v·height)</div></div></div>
+<div class="caption">Figure 3. One documented mapping connects viewer world coordinates to normalized floor coordinates.</div>
+
+<table class="table compact"><tr><th>Do</th><th>Do not</th><th>Why it matters</th></tr>
+<tr><td>Pick origin and axes on the physical floor</td><td>Use eye-height camera positions as corners</td><td>Routes must project onto the floor, not float vertically.</td></tr>
+<tr><td>Use one shared name for vertices of a polygon</td><td>Give every corner a different obstacle name</td><td>Vertices are grouped by normalized name.</td></tr>
+<tr><td>Trace open floor separately from furniture</td><td>Assume the scene bounding box is walkable</td><td>Bounds contain walls, cupboards and tables.</td></tr>
+<tr><td>Place a POI at a safe approach location</td><td>Place its route goal inside furniture</td><td>The goal must snap to reachable free floor.</td></tr>
+<tr><td>Use map debug to inspect every route</td><td>Mark draft coordinates verified automatically</td><td>Human alignment review remains required.</td></tr></table>
+
+<div class="metrics"><div><b>3</b><span>minimum polygon vertices</span></div><div><b>72 × 72</b><span>logical route grid</span></div><div><b>800 ms</b><span>live replan interval</span></div><div><b>3</b><span>isolated venue catalogs</span></div></div>
+
+<h2>Browser persistence and status</h2>
+<p>Calibration points are stored per scene in browser localStorage, preserving existing Playroom measurements. Draft POIs appear in the active venue's search and 3D view without overwriting the published catalog. The navigation panel reports setup required, route ready, active destination, polygon counts and planner errors.</p>
+<div class="warning"><b>Current limitation.</b> Local browser authoring is suitable for the Round 2 demonstration, but a production deployment should publish reviewed POIs and navigation geometry in a versioned scene package rather than relying on one browser profile.</div>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 4 of 6</span></div>
+</section>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<h2>5. Technical Approach</h2>
+<p>Search and path planning are deliberately independent of rendering. React owns venue/search/navigation state, the planner operates on typed floor data, and PlayCanvas supplies the live camera and route projection.</p>
+
+<h3>Planning: obstacle-aware A*</h3>
+<div class="flow"><div class="node">Camera XYZ</div><div class="arrow">›</div><div class="node blue">Floor UV</div><div class="arrow">›</div><div class="node teal">A* cells</div><div class="arrow">›</div><div class="node amber">World route</div></div>
+<div style="height:3mm"></div>
+<div class="code">valid(cell) = insideAnyWalkable(cell) &amp;&amp; !insideAnyObstacle(cell)
+cost(a,b) = EuclideanDistance(a,b)
+heuristic(cell,goal) = EuclideanDistance(cell,goal)
+diagonal step = allowed only when both adjacent orthogonal cells are valid</div>
+<p>Start and goal are snapped to the nearest valid cells. A disconnected goal returns a clear “No route exists” state instead of a false path. While navigation is active, the current camera is sampled every 800 ms and the route is recalculated.</p>
+
+<h3>Viewing: PlayCanvas guidance runtime</h3>
+<div class="flow"><div class="node">POI selection</div><div class="arrow">›</div><div class="node blue">Route projection</div><div class="arrow">›</div><div class="node teal">Chevrons</div><div class="arrow">›</div><div class="node amber">Destination</div></div>
+<p>The route remains floor-conforming in world space and is projected to screen coordinates every frame. WASD and mouse controls stay active; Stop navigation removes guidance without resetting the viewer. The circular minimap shows the live player position/direction and a rear movement glow.</p>
+
+<table class="table compact"><tr><th>Step</th><th>Approach</th></tr>
+<tr><td>Venue selection</td><td>Scene catalog changes model, POI list and coordinate frame together.</td></tr>
+<tr><td>Search</td><td>Case-insensitive active-scene filtering by name and category.</td></tr>
+<tr><td>Spatial mapping</td><td>Orthogonal floor transform maps between world XYZ and normalized UV.</td></tr>
+<tr><td>Walkability</td><td>Point-in-polygon inclusion for free areas; exclusion for blockers.</td></tr>
+<tr><td>A*</td><td>Eight-neighbour grid with Euclidean cost/heuristic and corner-cut prevention.</td></tr>
+<tr><td>Guidance</td><td>Route line, chevrons, destination, stop control and live replan.</td></tr></table>
+
+<div class="metrics"><div><b>TypeScript</b><span>typed spatial contracts</span></div><div><b>A*</b><span>documented planner</span></div><div><b>WebGL/WebGPU</b><span>browser rendering</span></div><div><b>Zero install</b><span>desktop visitor</span></div></div>
+
+<h2>Verification and honest boundaries</h2>
+<p><b>Checks passed:</b> TypeScript typecheck, ESLint and Vite production build (1,356 transformed modules). <b>Not claimed:</b> survey-grade coordinates, automatic collision extraction, multi-floor routing, accessibility certification or AR tracking. The final video must visibly prove that a route stays outside configured obstacles.</p>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 5 of 6</span></div>
+</section>
+
+<section class="page">
+<div class="topline"><b>NAMMASPACE</b> &nbsp; | &nbsp; ROUND 2 SUBMISSION</div>
+<h1 style="font-size:24pt;margin-top:9mm">Project Links & Demo</h1>
+<div class="subtitle">NammaSpace · Spatial POI search & obstacle-aware navigation</div>
+<div class="cards" style="grid-template-columns:1fr 1fr;margin:8mm 0 7mm"><div class="card"><b>TEAM</b><p style="font-size:12pt;color:#fff">8BITS</p></div><div class="card"><b>TEAM CODE</b><p style="font-size:12pt;color:#fff">TM-C3041549728</p></div></div>
+
+<div class="link"><div class="num">01</div><div><b>Round 2 Repository Branch</b><a href="https://github.com/atharva5645/nammaspace-1.0/tree/main">https://github.com/atharva5645/nammaspace-1.0/tree/main</a><p>POI, calibration, A* routing and viewer guidance implementation.</p></div><div class="pill">OPEN LINK</div></div>
+<div class="link"><div class="num">02</div><div><b>Deployed Application</b><a href="https://nammaspace-1-0.onrender.com/?view=demo&amp;scene=playroom">https://nammaspace-1-0.onrender.com/?view=demo&amp;scene=playroom</a><p>Open Playroom, search a calibrated POI and demonstrate desktop navigation.</p></div><div class="pill">OPEN APP</div></div>
+<div class="link"><div class="num">03</div><div><b>Round 2 Demo Video</b><a href="https://drive.google.com/drive/folders/1AcM_EGZrR3Y-Nfd6EEaV2rDqaQ0RRJiJ">https://drive.google.com/drive/folders/1AcM_EGZrR3Y-Nfd6EEaV2rDqaQ0RRJiJ</a><p>Final 3–5 minute search, POI interaction and obstacle-aware route video.</p></div><div class="pill">OPEN DRIVE</div></div>
+
+<h2>Demonstration sequence</h2>
+<table class="table compact"><tr><th>Time</th><th>Evidence to show</th></tr>
+<tr><td>0:00–1:00</td><td>Open Playroom; show venue-isolated POIs and search by name/category.</td></tr>
+<tr><td>1:00–2:00</td><td>Select a marker/result; show POI details and destination highlight.</td></tr>
+<tr><td>2:00–3:30</td><td>Start route; show walkable/obstacle debug polygons, route, chevrons and destination.</td></tr>
+<tr><td>3:30–4:30</td><td>Move with WASD; show replanning, obstacle avoidance and Stop navigation.</td></tr></table>
+
+<div class="principle"><b>Submission check</b><span>Verify the deployed app contains the latest main commit, upload the final video, and set the Drive folder to “Anyone with the link can view”.</span></div>
+<div class="footer"><span>8BITS · VTU UNIVERSITY</span><span>Page 6 of 6</span></div>
+</section>
+
+</body>
+</html>
