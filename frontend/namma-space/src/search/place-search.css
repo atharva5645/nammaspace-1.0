@@ -1,0 +1,32 @@
+.ns-place-search { position: absolute; top: 24px; left: 50%; z-index: 21; width: 280px; transform: translateX(-50%); color: var(--ns-text-main); font-family: var(--ns-font-family); }
+.ns-place-search-bar { display: flex; align-items: center; gap: 8px; padding: 3px 3px 3px 12px; border: 1px solid var(--ns-panel-border); border-radius: 12px; background: rgba(9, 14, 24, .88); box-shadow: 0 12px 30px rgba(2, 6, 23, .3); }
+.ns-place-search-bar:focus-within, .ns-place-search-bar.is-listening { border-color: var(--ns-accent); }
+.ns-place-search-bar > svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--ns-text-muted); stroke-width: 2; stroke-linecap: round; }
+.ns-place-search-bar input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.ns-app-root .ns-place-search-bar input:focus-visible { outline: 0; }
+.ns-place-search-bar input::placeholder { color: var(--ns-text-muted); }
+.ns-place-search-clear { flex: none; width: 28px; height: 36px; border: 0; background: none; color: var(--ns-text-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.ns-place-search-clear:hover { color: var(--ns-text-main); }
+.ns-place-search-status { margin: 6px 0 0; padding: 6px 12px; border-radius: 9px; background: rgba(9, 14, 24, .88); color: #dbe4f0; font-size: 12px; line-height: 1.4; }
+.ns-place-search-status:empty { display: none; }
+.ns-place-search ul { max-height: min(340px, calc(100vh - 260px)); margin: 6px 0 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ns-panel-border); border-radius: 14px; background: rgba(9, 14, 24, .94); list-style: none; }
+.ns-place-search li button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ns-place-search li button:hover { background: rgba(255, 255, 255, .07); }
+.ns-place-search li button[aria-pressed='true'] { background: rgba(59, 130, 246, .22); }
+.ns-app-root .ns-place-search li button:focus-visible { outline-offset: -2px; }
+.ns-place-search small { flex: none; color: var(--ns-text-muted); font-size: 11px; }
+.ns-place-search-empty { padding: 12px 10px; color: var(--ns-text-muted); font-size: 13px; }
+
+.ns-voice-btn { display: grid; flex: none; width: 34px; height: 34px; padding: 0; place-items: center; border: 0; border-radius: 9px; background: transparent; color: #b6c2d4; cursor: pointer; }
+.ns-voice-btn:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.ns-voice-btn.is-listening { background: var(--ns-accent); color: #fff; animation: ns-voice-pulse 1.4s ease-out infinite; }
+.ns-voice-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@keyframes ns-voice-pulse { from { box-shadow: 0 0 0 0 rgba(91, 141, 239, .55); } to { box-shadow: 0 0 0 10px rgba(91, 141, 239, 0); } }
+@media (prefers-reduced-motion: reduce) { .ns-voice-btn.is-listening { animation: none; } }
+
+/* No room between the logo and the toolbar: sit just below them */
+@media (max-width: 1240px) { .ns-place-search { top: 92px; } }
+@media (max-width: 860px) {
+    .ns-place-search { top: 72px; width: min(300px, calc(100vw - 24px)); }
+    .ns-place-search-bar input { font-size: 16px; }
+}

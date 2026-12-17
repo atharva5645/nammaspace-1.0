@@ -71,6 +71,17 @@ def read_ply(path: Path):
     return header, names, data.reshape(count, len(names))
 
 
+def read_ply_count(path: Path) -> int:
+    """Number of splats, from the header only."""
+    with open(path, "rb") as f:
+        for raw in f:
+            if raw.startswith(b"element vertex"):
+                return int(raw.split()[-1])
+            if raw.strip() == b"end_header":
+                break
+    raise ValueError(f"{path}: not a PLY file")
+
+
 def write_ply(path: Path, header, data) -> None:
     with open(path, "wb") as f:
         for raw in header:

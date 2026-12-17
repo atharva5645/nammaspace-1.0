@@ -31,8 +31,10 @@ scope[KEY] = {
 
 console.info('PlayCanvas Inspector: press ` to toggle');
 
-// Key hint, a separate corner chip so the starter's own UI stays untouched
-const hint = document.createElement('p');
-hint.className = 'inspector-hint';
-hint.innerHTML = '<kbd>`</kbd> inspector · <kbd>F9</kbd> pause · <kbd>F10</kbd> step';
-document.body.append(hint);
+// Key hint, only on links with `tools`, so the room itself stays clean
+if (new URLSearchParams(location.search).has('tools')) {
+    const hint = document.createElement('p');
+    hint.className = 'inspector-hint';
+    hint.innerHTML = '<kbd>`</kbd> inspector · <kbd>F9</kbd> pause · <kbd>F10</kbd> step';
+    document.body.append(hint);
+}

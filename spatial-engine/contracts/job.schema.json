@@ -8,7 +8,7 @@
   "properties": {
     "contract_version": { "const": "spatial-job.v1" },
     "job_id": { "type": "string", "format": "uuid" },
-    "job_type": { "enum": ["capture_preflight"] },
+    "job_type": { "enum": ["capture_preflight", "sparse_reconstruction", "splat_training"] },
     "tenant_id": { "type": "string", "minLength": 1 },
     "project_id": { "type": "string", "format": "uuid" },
     "input": {
@@ -17,6 +17,7 @@
       "required": ["snapshot_version", "project", "evidence"],
       "properties": {
         "snapshot_version": { "const": "capture-input.v1" },
+        "scene_preset": { "enum": ["draft", "final", null] },
         "project": {
           "type": "object",
           "additionalProperties": false,

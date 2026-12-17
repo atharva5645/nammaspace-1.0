@@ -1,0 +1,9 @@
+.ns-scene-training { margin-top: 15px; }
+.ns-scene-training > button, .ns-scene-training > a { margin-top: 12px; }
+.ns-scene-training > a { display: inline-block; text-decoration: none; }
+.ns-scene-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: #50483f; }
+.ns-scene-progress progress { flex: 1; height: 8px; accent-color: #9e633d; }
+.ns-scene-start { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.ns-scene-start label { font-size: 13px; color: #81756b; }
+.ns-scene-start select { margin-left: 6px; padding: 8px; border: 1px solid #ebded1; border-radius: 7px; background: white; color: #36322d; }
+.ns-library-status-card .ns-scene-error { color: #a33a22; }

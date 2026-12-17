@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import json
 import uuid
 from contextlib import asynccontextmanager
@@ -13,7 +14,8 @@ from .auth import Identity, current_identity
 from .database import connect, initialize_database, transaction
 from .geometry_room import build_dimensioned_room_draft
 from .orchestration import EvidenceAsset, JobEnvelope, CaptureInput, ProjectSnapshot
-from .schemas import JobResponse, ProjectCreate, ProjectListItem, ProjectResponse, ProjectWorkspaceResponse, UploadCreate, WireframeRevisionInput
+from .scene_training import SCENE_FILES
+from .schemas import JobResponse, ProjectCreate, ProjectListItem, ProjectResponse, ProjectWorkspaceResponse, SceneJobCreate, UploadCreate, WireframeRevisionInput
 from .settings import get_settings
 from .uploads import complete_upload, create_upload, receive_part
 
@@ -59,6 +61,8 @@ def get_project(project_id: str, identity: Identity = Depends(current_identity))
                              (project_id, identity.tenant_id)).fetchall()
         job = db.execute("SELECT * FROM jobs WHERE project_id=? AND tenant_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
                          (project_id, identity.tenant_id)).fetchone()
+        scene_job = db.execute("SELECT * FROM jobs WHERE project_id=? AND tenant_id=? AND kind='splat_training' ORDER BY created_at DESC,id DESC LIMIT 1",
+                               (project_id, identity.tenant_id)).fetchone()
     result = ProjectResponse(project_id=project["id"], project_name=project["project_name"], room_name=project["room_name"], units=project["units"],
                              known_distance=project["known_distance"], anchor_name=project["anchor_name"],
                              anchor_start_label=project["anchor_start_label"], anchor_end_label=project["anchor_end_label"],
@@ -70,7 +74,8 @@ def get_project(project_id: str, identity: Identity = Depends(current_identity))
                                     sop_acknowledgments=json.loads(project["sop_acknowledgments_json"]),
                                     uploads=[{"filename": row["original_name"], "category": row["category"], "side": row["side"],
                                               "byte_size": row["byte_size"], "status": row["status"]} for row in uploads],
-                                    latest_job=_job_response(job) if job else None)
+                                    latest_job=_job_response(job) if job else None,
+                                    scene_job=_job_response(scene_job) if scene_job else None)
 
 
 @app.get("/v1/projects/{project_id}/wireframe-draft")
@@ -190,33 +195,12 @@ def submit_preflight(project_id: str, identity: Identity = Depends(current_ident
                                  and upload["original_name"] == start_pick["image_filename"] for upload in complete)
             if not matched_source:
                 raise HTTPException(status_code=409, detail="The marked anchor photo must be uploaded under the selected room side")
-        queued = db.execute("SELECT id FROM jobs WHERE project_id=? AND tenant_id=? AND status IN ('queued','running')", (project_id, identity.tenant_id)).fetchone()
+        queued = db.execute("SELECT id FROM jobs WHERE project_id=? AND tenant_id=? AND kind='capture_preflight' AND status IN ('queued','running')", (project_id, identity.tenant_id)).fetchone()
         if queued:
             row = db.execute("SELECT * FROM jobs WHERE id=?", (queued["id"],)).fetchone()
         else:
             job_id = str(uuid.uuid4())
-            envelope = JobEnvelope(
-                contract_version="spatial-job.v1", job_id=job_id, job_type="capture_preflight",
-                tenant_id=identity.tenant_id, project_id=project_id,
-                input=CaptureInput(
-                    snapshot_version="capture-input.v1",
-                    project=ProjectSnapshot(
-                        project_name=project["project_name"], room_name=project["room_name"], units=project["units"],
-                        known_distance=project["known_distance"], anchor_name=project["anchor_name"],
-                        anchor_start_label=project["anchor_start_label"], anchor_end_label=project["anchor_end_label"],
-                        anchor_view_side=project["anchor_view_side"], anchor_source=project["anchor_source"],
-                        anchor_confidence=project["anchor_confidence"],
-                        anchor_start_pick=start_pick,
-                        anchor_end_pick=anchor_picks.get("end"),
-                        room_length=project["room_length"], room_width=project["room_width"],
-                        openings=json.loads(project["openings_json"]), ceiling_height=project["ceiling_height"],
-                        sop_version=project["sop_version"], sop_acknowledgments=json.loads(project["sop_acknowledgments_json"]),
-                    ),
-                    evidence=[EvidenceAsset(upload_id=upload["id"], sha256=upload["actual_sha256"], category=upload["category"],
-                                            side=upload["side"], content_type=upload["content_type"], storage_key=upload["storage_key"])
-                              for upload in complete],
-                ),
-            )
+            envelope = _job_envelope(job_id, "capture_preflight", project, complete)
             db.execute("""INSERT INTO jobs(id,project_id,tenant_id,kind,contract_version,input_json,status,created_at,updated_at)
                          VALUES(?,?,?,'capture_preflight',?,?,'queued',datetime('now'),datetime('now'))""",
                        (job_id, project_id, identity.tenant_id, envelope.contract_version, envelope.model_dump_json()))
@@ -241,33 +225,12 @@ def submit_sparse_reconstruction(project_id: str, identity: Identity = Depends(c
                                       (project_id, identity.tenant_id)).fetchone()
         if latest_preflight is None or latest_preflight["status"] != "completed":
             raise HTTPException(status_code=409, detail="Complete capture preflight before starting sparse reconstruction")
-        active = db.execute("SELECT id FROM jobs WHERE project_id=? AND tenant_id=? AND status IN ('queued','running')",
+        active = db.execute("SELECT id FROM jobs WHERE project_id=? AND tenant_id=? AND kind!='splat_training' AND status IN ('queued','running')",
                             (project_id, identity.tenant_id)).fetchone()
         if active:
             raise HTTPException(status_code=409, detail="Another processing job is already queued or running")
         job_id = str(uuid.uuid4())
-        anchor_picks = json.loads(project["anchor_picks_json"])
-        envelope = JobEnvelope(
-            contract_version="spatial-job.v1", job_id=job_id, job_type="sparse_reconstruction",
-            tenant_id=identity.tenant_id, project_id=project_id,
-            input=CaptureInput(
-                snapshot_version="capture-input.v1",
-                project=ProjectSnapshot(
-                    project_name=project["project_name"], room_name=project["room_name"], units=project["units"],
-                    known_distance=project["known_distance"], anchor_name=project["anchor_name"],
-                    anchor_start_label=project["anchor_start_label"], anchor_end_label=project["anchor_end_label"],
-                    anchor_view_side=project["anchor_view_side"], anchor_source=project["anchor_source"],
-                    anchor_confidence=project["anchor_confidence"], anchor_start_pick=anchor_picks.get("start"),
-                    anchor_end_pick=anchor_picks.get("end"), room_length=project["room_length"],
-                    room_width=project["room_width"], openings=json.loads(project["openings_json"]),
-                    ceiling_height=project["ceiling_height"], sop_version=project["sop_version"],
-                    sop_acknowledgments=json.loads(project["sop_acknowledgments_json"]),
-                ),
-                evidence=[EvidenceAsset(upload_id=upload["id"], sha256=upload["actual_sha256"], category=upload["category"],
-                                        side=upload["side"], content_type=upload["content_type"], storage_key=upload["storage_key"])
-                          for upload in complete],
-            ),
-        )
+        envelope = _job_envelope(job_id, "sparse_reconstruction", project, complete)
         db.execute("""INSERT INTO jobs(id,project_id,tenant_id,kind,contract_version,input_json,status,created_at,updated_at)
                       VALUES(?,?,?,'sparse_reconstruction',?,?,'queued',datetime('now'),datetime('now'))""",
                    (job_id, project_id, identity.tenant_id, envelope.contract_version, envelope.model_dump_json()))
@@ -275,10 +238,98 @@ def submit_sparse_reconstruction(project_id: str, identity: Identity = Depends(c
     return _job_response(row)
 
 
+@app.post("/v1/projects/{project_id}/scene-jobs", response_model=JobResponse, status_code=202)
+def submit_scene_training(project_id: str, data: SceneJobCreate, identity: Identity = Depends(current_identity)):
+    """Turns the project's uploaded video into a walkable splat scene."""
+    with transaction(immediate=True) as db:
+        project = db.execute("SELECT * FROM projects WHERE id=? AND tenant_id=?", (project_id, identity.tenant_id)).fetchone()
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        complete = db.execute("SELECT * FROM uploads WHERE project_id=? AND tenant_id=? AND status='complete' ORDER BY created_at,id",
+                              (project_id, identity.tenant_id)).fetchall()
+        if not any(upload["category"] == "video" for upload in complete):
+            raise HTTPException(status_code=409, detail="Upload a walk-through video of the room first")
+        active = db.execute("SELECT id FROM jobs WHERE project_id=? AND tenant_id=? AND kind='splat_training' AND status IN ('queued','running')",
+                            (project_id, identity.tenant_id)).fetchone()
+        if active:
+            raise HTTPException(status_code=409, detail="A 3D scene is already being made for this project")
+        job_id = str(uuid.uuid4())
+        envelope = _job_envelope(job_id, "splat_training", project, complete, scene_preset=data.preset)
+        db.execute("""INSERT INTO jobs(id,project_id,tenant_id,kind,contract_version,input_json,status,created_at,updated_at)
+                      VALUES(?,?,?,'splat_training',?,?,'queued',datetime('now'),datetime('now'))""",
+                   (job_id, project_id, identity.tenant_id, envelope.contract_version, envelope.model_dump_json()))
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    return _job_response(row)
+
+
+@app.post("/v1/jobs/{job_id}/cancel", response_model=JobResponse)
+def cancel_job(job_id: str, identity: Identity = Depends(current_identity)):
+    with transaction(immediate=True) as db:
+        row = db.execute("SELECT * FROM jobs WHERE id=? AND tenant_id=?", (job_id, identity.tenant_id)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        if row["kind"] != "splat_training" or row["status"] not in ("queued", "running"):
+            raise HTTPException(status_code=409, detail="This job cannot be cancelled")
+        # A running job is stopped by its worker, which checks this flag every few seconds
+        db.execute("""UPDATE jobs SET cancel_requested=1,
+                        status=CASE status WHEN 'queued' THEN 'cancelled' ELSE status END,
+                        updated_at=datetime('now') WHERE id=?""", (job_id,))
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    return _job_response(row)
+
+
+@app.get("/v1/scene-files/{job_id}/{key}/{filename}")
+def get_scene_file(job_id: str, key: str, filename: str):
+    """Scene files for the 3D viewer. The key in the address replaces the sign-in header."""
+    not_found = HTTPException(status_code=404, detail="Scene file not found")
+    if filename not in SCENE_FILES:
+        raise not_found
+    with connect() as db:
+        row = db.execute("SELECT * FROM jobs WHERE id=? AND kind='splat_training' AND status='completed'", (job_id,)).fetchone()
+    if row is None:
+        raise not_found
+    scene_url = json.loads(row["output_json"])["output"]["scene_url"]
+    if not hmac.compare_digest(scene_url.encode(), f"/v1/scene-files/{job_id}/{key}/scene.json".encode()):
+        raise not_found
+    root = get_settings().reconstruction_root.resolve()
+    path = (root / row["project_id"] / row["id"] / "scene" / filename).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise not_found
+    return FileResponse(path, media_type=SCENE_FILES[filename], headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _job_envelope(job_id: str, job_type: str, project, uploads, scene_preset: str | None = None) -> JobEnvelope:
+    """Freezes the project details and completed uploads a job works from."""
+    anchor_picks = json.loads(project["anchor_picks_json"])
+    return JobEnvelope(
+        contract_version="spatial-job.v1", job_id=job_id, job_type=job_type,
+        tenant_id=project["tenant_id"], project_id=project["id"],
+        input=CaptureInput(
+            snapshot_version="capture-input.v1", scene_preset=scene_preset,
+            project=ProjectSnapshot(
+                project_name=project["project_name"], room_name=project["room_name"], units=project["units"],
+                known_distance=project["known_distance"], anchor_name=project["anchor_name"],
+                anchor_start_label=project["anchor_start_label"], anchor_end_label=project["anchor_end_label"],
+                anchor_view_side=project["anchor_view_side"], anchor_source=project["anchor_source"],
+                anchor_confidence=project["anchor_confidence"], anchor_start_pick=anchor_picks.get("start"),
+                anchor_end_pick=anchor_picks.get("end"), room_length=project["room_length"],
+                room_width=project["room_width"], openings=json.loads(project["openings_json"]),
+                ceiling_height=project["ceiling_height"], sop_version=project["sop_version"],
+                sop_acknowledgments=json.loads(project["sop_acknowledgments_json"]),
+            ),
+            evidence=[EvidenceAsset(upload_id=upload["id"], sha256=upload["actual_sha256"], category=upload["category"],
+                                    side=upload["side"], content_type=upload["content_type"], storage_key=upload["storage_key"])
+                      for upload in uploads],
+        ),
+    )
+
+
 def _job_response(row) -> JobResponse:
     return JobResponse(job_id=row["id"], project_id=row["project_id"], kind=row["kind"], contract_version=row["contract_version"], status=row["status"],
                        report=json.loads(row["report_json"]) if row["report_json"] else None, error_code=row["error_code"],
                        result=json.loads(row["output_json"]) if row["output_json"] else None,
+                       progress=json.loads(row["progress_json"]) if row["progress_json"] else None,
+                       cancel_requested=bool(row["cancel_requested"]),
                        created_at=row["created_at"], updated_at=row["updated_at"])
 
 

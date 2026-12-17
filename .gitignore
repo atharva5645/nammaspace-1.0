@@ -54,6 +54,8 @@ checkpoints/
 
 # Datasets, Captures & Experiment Runs
 data/raw/
+videos/*
+!videos/README.md
 data/scenes/
 data/datasets/
 data/processed/
@@ -80,6 +82,7 @@ tools/downloads/
 *.jpeg
 *.webp
 *.mp4
+*.mov
 *.backup
 
 # Whitelist documentation images

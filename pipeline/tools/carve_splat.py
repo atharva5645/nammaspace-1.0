@@ -53,7 +53,7 @@ def _parser(workspace: Path, normalized: bool):
 
 
 def export_mesh(mesh_in: Path, workspace: Path, mesh_out: Path, normalized: bool = True) -> None:
-    """Copy a COLMAP-space mesh into the splat's coordinates (for collision / navmesh)."""
+    """workspace is the folder the splat was trained on. Copy a COLMAP-space mesh into the splat's coordinates (for collision / navmesh)."""
     import trimesh
 
     mesh = trimesh.load(mesh_in, process=False)
@@ -72,7 +72,8 @@ def load_cameras(workspace: Path, normalized: bool):
 
 
 def carve(splat: Path, workspace: Path, dst: Path, rel_margin=0.05, min_votes=3,
-          min_ratio=0.5, normalized=True) -> dict:
+          min_ratio=0.5, normalized=True, depth_workspace: Path | None = None) -> dict:
+    """depth_workspace: where the depth maps are, when they were made in another folder than workspace."""
     header, names, d = read_ply(splat)
     c = {n: i for i, n in enumerate(names)}
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -81,7 +82,7 @@ def carve(splat: Path, workspace: Path, dst: Path, rel_margin=0.05, min_votes=3,
     xyz_h = torch.cat([xyz, ones], 1)
 
     cams, scale = load_cameras(workspace, normalized)
-    depth_dir = workspace / "stereo" / "depth_maps"
+    depth_dir = (depth_workspace or workspace) / "stereo" / "depth_maps"
     front = torch.zeros(len(xyz), dtype=torch.int32, device=dev)  # photos seeing it in free space
     seen = torch.zeros(len(xyz), dtype=torch.int32, device=dev)   # photos with valid depth there
     used = 0

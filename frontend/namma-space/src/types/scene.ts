@@ -62,6 +62,11 @@ export type VenuePoi = {
     id: string;
     name: string;
     category: string;
+    description?: string;
+    /** Extra words that find this place in search, in any language. */
+    keywords?: string[];
+    /** Picture of the place, shown when it is selected. */
+    photo?: string;
     /** World coordinate in this scene's viewer space; null until measured. */
     viewerPosition: Vec3Tuple | null;
     /** Normalized floor-map coordinate ([0, 0] top-left, [1, 1] bottom-right). */
@@ -117,4 +122,6 @@ export type SceneConfig = {
     metadata: SceneMetadata;
     pois?: VenuePoi[];
     routeNavigation?: RouteNavigationConfig;
+    /** walkable.json from pipeline/tools/build_walkable.py; enables collision, click-to-walk and routes. */
+    walkableMap?: string;
 };

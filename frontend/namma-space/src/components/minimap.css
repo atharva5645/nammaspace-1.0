@@ -1,0 +1,8 @@
+.ns-minimap { position: absolute; bottom: 24px; left: 24px; z-index: 11; width: 184px; padding: 8px; border: 1px solid var(--ns-panel-border); border-radius: 14px; background: rgba(9, 14, 24, .86); pointer-events: none; }
+.ns-minimap-floor { display: block; max-width: 100%; max-height: 166px; margin: 0 auto; }
+.ns-minimap p { display: flex; justify-content: space-between; gap: 8px; margin: 8px 2px 0; color: #dbe4f0; font-size: 12px; font-weight: 600; }
+.ns-minimap p span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-minimap p span + span { flex: none; color: var(--ns-text-muted); font-variant-numeric: tabular-nums; }
+/* Narrow screens: sit above the hint, and on phones above the walking buttons too */
+@media (max-width: 860px) { .ns-minimap { bottom: 96px; } }
+@media (max-width: 640px) { .ns-minimap { bottom: 216px; left: 12px; width: 132px; } .ns-minimap-floor { max-height: 114px; } }

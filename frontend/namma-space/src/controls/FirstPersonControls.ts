@@ -1,5 +1,6 @@
-import { Script } from 'playcanvas';
+import { Script, Vec3 } from 'playcanvas';
 
+import type { WalkableGrid } from '../navigation/walkableGrid';
 import type { NavigationConfig, SceneBounds, Vec3Tuple } from '../types/scene';
 
 /**
@@ -8,6 +9,13 @@ import type { NavigationConfig, SceneBounds, Vec3Tuple } from '../types/scene';
  */
 /** Window event the on-screen up/down buttons send to the camera controls. */
 export const VERTICAL_EVENT = 'nammaspace:vertical';
+/** Asks the camera to walk along floor points. `onEnd` reports whether it got there. */
+export const WALK_EVENT = 'nammaspace:walk';
+export type WalkEventDetail = { points: Vec3Tuple[]; onEnd?: (arrived: boolean) => void };
+/** Asks which floor point lies under a canvas pixel (CSS pixels from the canvas corner). */
+export const FLOOR_PICK_EVENT = 'nammaspace:floor-pick';
+export type FloorPickEventDetail = { x: number; y: number; onPick: (point: Vec3Tuple | null, camera: Vec3Tuple) => void };
+
 export type VerticalEventDetail = { direction: 'up' | 'down'; active: boolean };
 
 export function computeLookAtAngles(eye: Vec3Tuple, target: Vec3Tuple): { yaw: number; pitch: number } {
@@ -50,6 +58,9 @@ export class FirstPersonControls extends Script {
     public initialPosition: Vec3Tuple = [0, 0.2, 1.8];
     public initialRotation: Vec3Tuple = [0, 0, 0];
     public lookAtTarget?: Vec3Tuple;
+    // Walkable map for wall collision and guided walking; null = free movement
+    public walkable: WalkableGrid | null = null;
+    public wallsEnabled = true;
 
     // Navigation configuration values (tuned for calm, precise surface exploration)
     public eyeHeight = 0.2;
@@ -86,11 +97,16 @@ export class FirstPersonControls extends Script {
         toPitch: number;
     } | null = null;
 
+    // Guided walk in progress: remaining floor points, height above the floor, and who to tell
+    private walk: { points: Vec3Tuple[]; height: number; speed: number; onEnd?: (arrived: boolean) => void } | null = null;
+
     // Movement velocity state for smooth inertia
     private velX = 0;
     private velY = 0;
     private velZ = 0;
     private currentY = 0;
+    /** Floor height under the visitor, eased so steps are climbed smoothly; null = take it from the map. */
+    private groundY: number | null = null;
 
     // Input state
     private isLocked = false;
@@ -111,9 +127,14 @@ export class FirstPersonControls extends Script {
     private onWindowBlurBound = this.onWindowBlur.bind(this);
     private onVerticalEventBound = this.onVerticalEvent.bind(this);
     private onResetEventBound = this.onResetEvent.bind(this);
+    private onWalkEventBound = this.onWalkEvent.bind(this);
+    private onFloorPickEventBound = this.onFloorPickEvent.bind(this);
     private onCameraPositionRequestBound = this.onCameraPositionRequest.bind(this);
 
     initialize() {
+        // PlayCanvas only announces that a script is removed, it does not call destroy(). Without this,
+        // a removed controller keeps listening and ends every walk the current one starts.
+        this.once('destroy', this.destroy, this);
         this.applyConfig();
 
         // Position camera firmly at human eye height or configured elevation
@@ -147,6 +168,8 @@ export class FirstPersonControls extends Script {
         window.addEventListener('nammaspace:reset', this.onResetEventBound);
         window.addEventListener('nammaspace:camera-position-request', this.onCameraPositionRequestBound);
         window.addEventListener(VERTICAL_EVENT, this.onVerticalEventBound);
+        window.addEventListener(WALK_EVENT, this.onWalkEventBound);
+        window.addEventListener(FLOOR_PICK_EVENT, this.onFloorPickEventBound);
         window.addEventListener('mousedown', this.onMouseDownBound);
         window.addEventListener('mouseup', this.onMouseUpBound);
         window.addEventListener('mousemove', this.onMouseMoveBound);
@@ -216,9 +239,11 @@ export class FirstPersonControls extends Script {
             (e.target as HTMLElement)?.closest('.ns-info-card') ||
             (e.target as HTMLElement)?.closest('.ns-editor-panel') ||
             (e.target as HTMLElement)?.closest('.ns-poi-panel') ||
+            (e.target as HTMLElement)?.closest('.ns-place-search') ||
             (e.target as HTMLElement)?.closest('.ns-poi-marker') ||
             (e.target as HTMLElement)?.closest('.ns-calibration') ||
-            (e.target as HTMLElement)?.closest('.ns-vertical-controls')
+            (e.target as HTMLElement)?.closest('.ns-vertical-controls') ||
+            (e.target as HTMLElement)?.closest('.ns-walk-controls')
         ) {
             return;
         }
@@ -291,8 +316,111 @@ export class FirstPersonControls extends Script {
         callback([position.x, position.y, position.z]);
     }
 
+    private onWalkEvent(e: Event) {
+        const { points, onEnd } = (e as CustomEvent<WalkEventDetail>).detail;
+        this.endWalk(false);
+        if (!this.walkable || points.length < 2) {
+            onEnd?.(false);
+            return;
+        }
+        const p = this.entity.getPosition();
+        this.transition = null;
+        this.walk = {
+            points: points.slice(1),
+            // Keep the visitor's current eye height, following the floor if it slopes
+            height: p.y - (this.groundY ?? this.walkable.floorY(p.x, p.z)),
+            speed: 0,
+            onEnd
+        };
+    }
+
+    private endWalk(arrived: boolean) {
+        const walk = this.walk;
+        this.walk = null;
+        walk?.onEnd?.(arrived);
+    }
+
+    private onFloorPickEvent(e: Event) {
+        const { x, y, onPick } = (e as CustomEvent<FloorPickEventDetail>).detail;
+        const camera = this.entity.camera;
+        const p = this.entity.getPosition();
+        const from: Vec3Tuple = [p.x, p.y, p.z];
+        if (!camera || !this.walkable) {
+            onPick(null, from);
+            return;
+        }
+        const far = camera.screenToWorld(x, y, 10, new Vec3()).sub(p).normalize();
+        onPick(this.walkable.floorHit(from, [far.x, far.y, far.z]), from);
+    }
+
+    /** How far to rise or sink this frame to follow steps and slopes. */
+    private followFloor(x: number, z: number, dt: number): number {
+        if (!this.walkable?.hasLevels) return 0;
+        const p = this.entity.getPosition();
+        const before = this.groundY ?? this.walkable.floorY(p.x, p.z);
+        this.groundY = before + (this.walkable.floorY(x, z) - before) * (1 - Math.exp(-9 * dt));
+        return this.groundY - before;
+    }
+
+    /** Keeps the eyes between floor and ceiling, also when the walls are switched off. */
+    private clampHeight(x: number, y: number, z: number): number {
+        if (!this.walkable) return y;
+        const [lowest, highest] = this.walkable.eyeRange(x, z);
+        const inside = Math.max(lowest, Math.min(highest, y));
+        if (inside !== y) this.velY = 0;
+        return inside;
+    }
+
+    /** Advances a guided walk at about 1.3 m/s, turning to face the way ahead. */
+    private stepWalk(dt: number) {
+        const walk = this.walk;
+        if (!walk || !this.walkable) return;
+        const p = this.entity.getPosition();
+        let x = p.x, z = p.z, left = 0;
+        for (let i = 0, px = x, pz = z; i < walk.points.length; i++) {
+            left += Math.hypot(walk.points[i][0] - px, walk.points[i][2] - pz);
+            [px, pz] = [walk.points[i][0], walk.points[i][2]];
+        }
+        const unit = this.walkable.unitsPerMetre;
+        // Speed up over about half a second and slow down over the last half metre
+        const cruise = 1.3 * unit * Math.min(1, 0.2 + left / (0.5 * unit));
+        walk.speed += (cruise - walk.speed) * (1 - Math.exp(-5 * dt));
+        let budget = walk.speed * dt;
+        while (walk.points.length && budget > 0) {
+            const [tx, , tz] = walk.points[0];
+            const distance = Math.hypot(tx - x, tz - z);
+            if (distance <= budget || distance < 1e-5) {
+                [x, z] = [tx, tz];
+                budget -= distance;
+                walk.points.shift();
+            } else {
+                x += ((tx - x) / distance) * budget;
+                z += ((tz - z) / distance) * budget;
+                budget = 0;
+            }
+        }
+        if (walk.points.length) {
+            const [tx, , tz] = walk.points[0];
+            if (Math.hypot(tx - x, tz - z) > 0.1 * unit) {
+                const ahead = computeLookAtAngles([x, 0, z], [tx, 0, tz]).yaw;
+                const k = 1 - Math.exp(-3 * dt);
+                this.yaw += shortestAngleDelta(this.yaw, ahead) * k;
+                this.pitch += (Math.max(-12, Math.min(5, this.pitch)) - this.pitch) * k;
+            }
+        }
+        this.targetYaw = this.yaw;
+        this.targetPitch = this.pitch;
+        if (this.walkable.hasLevels) this.currentY += this.followFloor(x, z, dt);
+        else this.currentY = this.walkable.floorY(x, z) + walk.height;
+        this.currentY = this.clampHeight(x, this.currentY, z);
+        this.entity.setPosition(x, this.currentY, z);
+        this.entity.setEulerAngles(this.pitch, this.yaw, 0);
+        if (!walk.points.length) this.endWalk(true);
+    }
+
     /** Animates the camera to a position/orientation (used by reset and waypoints). */
     public reset(position?: Vec3Tuple, yaw?: number, pitch?: number, lookAt?: Vec3Tuple) {
+        this.endWalk(false);
         const targetPos = position || this.initialPosition;
         const targetLookAt = lookAt || this.lookAtTarget;
 
@@ -348,6 +476,7 @@ export class FirstPersonControls extends Script {
         this.targetYaw = this.yaw;
         this.targetPitch = this.pitch;
         this.currentY = y;
+        this.groundY = null;
 
         this.entity.setPosition(x, y, z);
         this.entity.setEulerAngles(this.pitch, this.yaw, 0);
@@ -369,6 +498,19 @@ export class FirstPersonControls extends Script {
                 this.pendingDx = 0;
                 this.pendingDy = 0;
                 this.stepTransition(clampedDt);
+                return;
+            }
+        }
+
+        // 0b. Guided walk: any movement key hands control back to the visitor
+        if (this.walk) {
+            if (this.keys.size > 0 || !this.walkable) {
+                this.endWalk(false);
+            } else {
+                this.pendingDx = 0;
+                this.pendingDy = 0;
+                this.velX = this.velY = this.velZ = 0;
+                this.stepWalk(clampedDt);
                 return;
             }
         }
@@ -510,12 +652,32 @@ export class FirstPersonControls extends Script {
                 }
             }
 
-            this.currentY = nextY;
+            // 5. Walls and furniture from the walkable map
+            if (this.walkable && this.wallsEnabled) {
+                const [wantX, wantZ] = [nextX, nextZ];
+                [nextX, nextZ] = this.walkable.slide(currentPos.x, currentPos.z, wantX, wantZ);
+                if (nextX !== wantX) this.velX = 0;
+                if (nextZ !== wantZ) this.velZ = 0;
+                nextY += this.followFloor(nextX, nextZ, clampedDt);
+            } else {
+                this.groundY = null;
+            }
+
+            // 6. Floor and ceiling are solid
+            this.currentY = this.clampHeight(nextX, nextY, nextZ);
             this.entity.setPosition(nextX, this.currentY, nextZ);
+        } else if (this.wallsEnabled && this.groundY !== null) {
+            // Finish the last step after the visitor stops
+            const { x, z } = this.entity.getPosition();
+            this.currentY = this.clampHeight(x, this.currentY + this.followFloor(x, z, clampedDt), z);
+            this.entity.setPosition(x, this.currentY, z);
         }
     }
 
     destroy() {
+        this.endWalk(false);
+        window.removeEventListener(WALK_EVENT, this.onWalkEventBound);
+        window.removeEventListener(FLOOR_PICK_EVENT, this.onFloorPickEventBound);
         window.removeEventListener('keydown', this.onKeyDownBound);
         window.removeEventListener('keyup', this.onKeyUpBound);
         window.removeEventListener('blur', this.onWindowBlurBound);

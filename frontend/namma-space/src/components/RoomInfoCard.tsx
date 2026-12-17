@@ -65,10 +65,6 @@ export const RoomInfoCard: React.FC<RoomInfoCardProps> = ({
                     </span>
                 </div>
                 <div className="ns-info-row">
-                    <span className="ns-info-label">Source</span>
-                    <span className="ns-info-val">{String(scene.metadata.captureSource || 'Video Capture')}</span>
-                </div>
-                <div className="ns-info-row">
                     <span className="ns-info-label">Bounds</span>
                     <span className="ns-info-val ns-mono">
                         [{scene.bounds.min[0]}, {scene.bounds.min[1]}, {scene.bounds.min[2]}] to [{scene.bounds.max[0]}, {scene.bounds.max[1]}, {scene.bounds.max[2]}]

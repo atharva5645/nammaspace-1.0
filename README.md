@@ -61,6 +61,8 @@ Experience photorealistic, real-world Gaussian splats rendered in real-time in t
 
 - 🎮 **Ultra-Fluid WebGL / WebGPU Viewer**: Powered by **PlayCanvas Engine** and **React 19**, rendering millions of Gaussians smoothly on desktops, laptops, and mobile devices without MSAA penalties.
 - 🚶 **First-Person & Orbit Navigation**: Seamless switch between immersive WASD FPS walkthrough mode, fly mode, and inspection orbit mode.
+- 🧱 **Walls & Click-to-Walk**: Scenes with a scanned floor get an automatic floor map, so visitors stop at walls and furniture and can click a spot to walk there.
+- 🎬 **Upload a Video, Get a Scene**: Add a room video on the website and the worker trains a 3D scene, with live progress and cancel. Needs an NVIDIA GPU; see the [capture guide](./pipeline/CAPTURE_GUIDE.md).
 - 📐 **Spatial Workbench & Metric Wireframe**: Dimension-driven spatial reconstruction drafts, plane detection, and anchor measurements for CAD and architectural workflows.
 - ⚡ **Compressed `.sog` Asset Pipeline**: Convert bulky `.ply` splats into streamable, web-optimized `.sog` format with up to **10x compression**.
 - 🛠️ **Full Capture-to-Training Pipeline**: iPhone LiDAR/video recording, keyframe extraction, COLMAP camera registration, and CUDA/Vulkan (`gsplat` / `VkSplat`) training runners.
@@ -104,8 +106,8 @@ flowchart LR
 | **Web Viewer & Workbench** | [`frontend/namma-space/`](./frontend/namma-space) | Client-side 3DGS web viewer, editor panel, and intake UI | React 19, TypeScript, Vite, `@playcanvas/react` |
 | **Backend API & Workers** | [`backend/api/`](./backend/api) | Capture intake API, resumable chunk uploads, preflight worker | FastAPI, Uvicorn, SQLite, Pillow-HEIF |
 | **Spatial Engine** | [`spatial-engine/`](./spatial-engine) | Metric wireframes, coordinate solvers, and reconstruction contracts | Python 3, NumPy, JSON Schemas |
-| **Capture & Training Pipeline**| [`pipeline-capture-splat/`](./pipeline-capture-splat) | iOS capture app, frame curation, SfM, and Vulkan/CUDA trainers | Swift/iOS, Python 3, COLMAP, VkSplat, gsplat |
-| **Splat Transform Tooling** | [`tool-splat-transform/`](./tool-splat-transform) | CLI for 3DGS coordinate conversion, cropping, and `.sog` compression | TypeScript, Node.js, PlayCanvas |
+| **Capture & Training Pipeline**| [`pipeline/`](./pipeline) | iOS capture app, frame curation, SfM, and Vulkan/CUDA trainers | Swift/iOS, Python 3, COLMAP, VkSplat, gsplat |
+| **Splat Transform Tooling** | [`pipeline/tools/tool-splat-transform/`](./pipeline/tools/tool-splat-transform) | CLI for 3DGS coordinate conversion, cropping, and `.sog` compression | TypeScript, Node.js, PlayCanvas |
 
 ---
 
@@ -125,6 +127,8 @@ Open `http://localhost:5173` in your browser.
 
 #### Controls Cheat Sheet:
 - **Click Canvas**: Enter first-person look
+- **Click the floor** (after choosing *Click to walk*): Walk there around obstacles
+- **Walls on / off**: Stop at walls and furniture, or pass through them
 - <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>: Walk / strafe
 - <kbd>Space</kbd> / <kbd>E</kbd>: Fly up
 - <kbd>C</kbd> / <kbd>Q</kbd>: Fly down
@@ -144,7 +148,7 @@ cd backend/api
 pip install -r requirements.txt
 uvicorn app.main:app --port 8000 --reload
 
-# Terminal 2: Background Spatial Preflight Worker
+# Terminal 2: Background worker (photo checks, camera alignment, 3D training)
 cd backend/api
 python -m app.worker
 ```
@@ -153,12 +157,12 @@ Verify service status: `curl http://127.0.0.1:8000/health` → `{"status":"ok","
 
 ---
 
-### 3. Splat Format Conversion & Compression (`tool-splat-transform`)
+### 3. Splat Format Conversion & Compression (`pipeline/tools/tool-splat-transform`)
 
 Convert raw high-density 3DGS `.ply` files into compressed `.sog` files:
 
 ```bash
-cd tool-splat-transform
+cd pipeline/tools/tool-splat-transform
 npm install && npm run build
 
 # Convert and compress

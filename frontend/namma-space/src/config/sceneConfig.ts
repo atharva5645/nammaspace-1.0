@@ -89,6 +89,7 @@ export const defaultSceneConfig: SceneConfig = {
     // Full-detail file used if LOD streaming is turned off
     // room_hq.sog with floaters and dark haze removed (original kept alongside)
     asset: '/room_hq_clean.sog',
+    walkableMap: '/scenes/room-001/walkable.json',
     lodAsset: '/room_lod/lod-meta.json',
     // Off so the cleaned file is shown; the LOD stream still has the haze
     useLod: false,
@@ -157,6 +158,7 @@ export const playroomSceneConfig: SceneConfig = {
     id: 'playroom',
     name: 'Playroom',
     asset: '/scenes/playroom/scene.sog',
+    walkableMap: '/scenes/playroom/walkable.json',
     useLod: false,
     splatBudget: 1000000,
     splatBudgetMode: 'limit',

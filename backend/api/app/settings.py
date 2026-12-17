@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     oidc_tenant_claim: str = "tenant_id"
     worker_poll_seconds: float = 1.0
+    # Python with torch + gsplat + opencv; empty = the repo's .venv (see pipeline/CAPTURE_GUIDE.md)
+    scene_training_python: str = ""
+    # Overrides the preset's training steps, e.g. 500 for a quick test; 0 = use the preset
+    scene_training_steps: int = 0
 
     @field_validator("database_path", "storage_root", "reconstruction_root", mode="before")
     @classmethod

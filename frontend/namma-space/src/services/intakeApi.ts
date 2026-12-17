@@ -1,3 +1,6 @@
+import { fetchSceneConfig } from '../config/runtimeScenes';
+import type { SceneConfig } from '../types/scene';
+
 type Side = 'side1' | 'side2' | 'side3' | 'side4';
 type UploadCategory = 'room_image' | 'extra_image' | 'video' | 'floor_plan' | 'sensor_data';
 
@@ -15,8 +18,10 @@ export type PreflightJob = {
         warnings: Array<{ code: string; message?: string; sides?: string[]; filenames?: string[]; pairs?: Array<{ first: string; second: string; hash_distance: number }> }>;
         next_step: string;
     } | null;
-        result: { output?: { stage?: string; registered_image_count?: number | null; sparse_point_count?: number; surface_generated?: boolean; surface_error?: { code: string; message: string } | null; surface_format?: string | null; metric_scale_registered?: boolean; architectural_wireframe_generated?: boolean; message?: string }; artifacts?: Array<{ name: string; url: string; media_type: string }> } | null;
+        result: { output?: { stage?: string; registered_image_count?: number | null; sparse_point_count?: number; surface_generated?: boolean; surface_error?: { code: string; message: string } | null; surface_format?: string | null; metric_scale_registered?: boolean; architectural_wireframe_generated?: boolean; scene_url?: string; gaussian_count?: number | null; walkable?: boolean; message?: string }; artifacts?: Array<{ name: string; url: string; media_type: string }> } | null;
     error_code: string | null;
+    progress: { stage: string; stage_index: number; stage_count: number; percent: number; message: string } | null;
+    cancel_requested: boolean;
     created_at: string;
     updated_at: string;
 };
@@ -35,6 +40,7 @@ export type SavedProjectWorkspace = {
     created_at: string; sop_version: string; sop_acknowledgments: string[];
     uploads: Array<{ filename: string; category: UploadCategory; side: Side | null; byte_size: number; status: string }>;
     latest_job: PreflightJob | null;
+    scene_job: SpatialJob | null;
 };
 
 export type WireframeDraft = {
@@ -50,6 +56,16 @@ export type WireframeDraft = {
 export function getSavedProjects() { return api<SavedProject[]>('/v1/projects'); }
 export function getSavedProject(projectId: string) { return api<SavedProjectWorkspace>(`/v1/projects/${projectId}`); }
 export function submitSparseReconstruction(projectId: string) { return api<SpatialJob>(`/v1/projects/${projectId}/reconstruction-jobs`, { method: 'POST', body: '{}' }); }
+export function submitSceneTraining(projectId: string, preset: 'draft' | 'final') { return api<SpatialJob>(`/v1/projects/${projectId}/scene-jobs`, { method: 'POST', body: JSON.stringify({ preset }) }); }
+export function cancelSpatialJob(jobId: string) { return api<SpatialJob>(`/v1/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); }
+export async function addVideo(projectId: string, file: File) { await uploadFile(projectId, file, 'video'); }
+/** Viewer settings of a scene trained from an upload, with addresses that point at the capture service. */
+export async function getUploadedScene(jobId: string): Promise<SceneConfig> {
+    const job = await getSpatialJob(jobId);
+    const sceneUrl = job.result?.output?.scene_url;
+    if (job.status !== 'completed' || !sceneUrl) throw new Error('This 3D scene is not finished yet.');
+    return { ...await fetchSceneConfig(`${API_BASE}${sceneUrl}`), id: `job-${jobId}` };
+}
 export function getSpatialJob(jobId: string) { return api<SpatialJob>(`/v1/jobs/${jobId}`); }
 export async function addPhotosAndRefreshPreflight(projectId: string, files: File[], onJob: (job: SpatialJob) => void) {
     for (let index = 0; index < files.length; index++) {

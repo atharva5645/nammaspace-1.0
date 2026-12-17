@@ -1,7 +1,8 @@
 # Training environment for pipeline/video_to_scene.py on Windows (Python 3.10).
 # Install order (see pipeline/CAPTURE_GUIDE.md):
 #   py -3.10 -m venv .venv
-#   .venv\Scripts\pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+#   .venv\Scripts\python -m pip install --upgrade pip
+#   .venv\Scripts\pip install --no-cache-dir "torch==2.4.1+cu124" "torchvision==0.19.1+cu124" --extra-index-url https://download.pytorch.org/whl/cu124
 #   .venv\Scripts\pip install "gsplat==1.5.3+pt24cu124" --extra-index-url https://docs.gsplat.studio/whl/pt24cu124
 #   .venv\Scripts\pip install -r tools\requirements-gsplat-windows.txt
 #   .venv\Scripts\python tools\patch_pycolmap_windows.py     (pycolmap misreads .bin files on Windows)

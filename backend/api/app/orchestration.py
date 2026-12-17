@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
+import sqlite3
+import sys
 import uuid
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .database import connect, transaction
+from .scene_training import PIPELINE, REPO_ROOT, SCENE_FILES, JobCancelled, SceneTrainingError, run_pipeline, tools_ready
 from .settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -53,6 +58,7 @@ class CaptureInput(BaseModel):
     snapshot_version: Literal["capture-input.v1"]
     project: ProjectSnapshot
     evidence: list[EvidenceAsset]
+    scene_preset: Literal["draft", "final"] | None = None
 
 
 class JobEnvelope(BaseModel):
@@ -60,7 +66,7 @@ class JobEnvelope(BaseModel):
 
     contract_version: Literal["spatial-job.v1"]
     job_id: str
-    job_type: Literal["capture_preflight", "sparse_reconstruction"]
+    job_type: Literal["capture_preflight", "sparse_reconstruction", "splat_training"]
     tenant_id: str
     project_id: str
     input: CaptureInput
@@ -71,7 +77,7 @@ class JobResult(BaseModel):
 
     result_version: Literal["spatial-result.v1"] = "spatial-result.v1"
     job_id: str
-    job_type: Literal["capture_preflight", "sparse_reconstruction"]
+    job_type: Literal["capture_preflight", "sparse_reconstruction", "splat_training"]
     status: Literal["succeeded"] = "succeeded"
     output: dict[str, Any]
     artifacts: list[dict[str, Any]] = Field(default_factory=list)
@@ -97,9 +103,6 @@ def _capture_preflight(envelope: JobEnvelope) -> JobResult:
 
 
 def _sparse_reconstruction(envelope: JobEnvelope) -> JobResult:
-    import sys
-    from pathlib import Path
-
     engine_root = Path(__file__).resolve().parents[3] / "spatial-engine"
     if str(engine_root) not in sys.path:
         sys.path.insert(0, str(engine_root))
@@ -160,10 +163,101 @@ def _sparse_reconstruction(envelope: JobEnvelope) -> JobResult:
     )
 
 
+def _splat_training(envelope: JobEnvelope) -> JobResult:
+    settings = get_settings()
+    videos = [asset for asset in envelope.input.evidence if asset.category == "video"]
+    if not videos:
+        raise SceneTrainingError("scene_video_missing")
+    storage_root = settings.storage_root.resolve()
+    video = (storage_root / videos[-1].storage_key).resolve()
+    if not video.is_relative_to(storage_root) or not video.is_file():
+        raise SceneTrainingError("scene_video_missing")
+    root = settings.reconstruction_root.resolve()
+    workspace = (root / envelope.project_id / envelope.job_id).resolve()
+    if not workspace.is_relative_to(root):
+        raise ValueError("reconstruction_workspace_path_invalid")
+    scene_dir = workspace / "scene"
+    scene_dir.mkdir(parents=True, exist_ok=True)
+    log_path = workspace / "training.log"
+
+    python = settings.scene_training_python or _default_training_python()
+    if not tools_ready(python, log_path):
+        raise SceneTrainingError("training_tools_missing")
+    preset = envelope.input.scene_preset or "draft"
+    command = [python, str(PIPELINE), "--video", str(video), "--name", f"job-{envelope.job_id}",
+               f"--title={envelope.input.project.project_name} - {envelope.input.project.room_name}",
+               "--preset", preset, "--work-dir", str(workspace / "work"), "--output-dir", str(scene_dir)]
+    if settings.colmap_binary != "colmap":
+        command += ["--colmap", settings.colmap_binary]
+    if settings.scene_training_steps:
+        command += ["--steps", str(settings.scene_training_steps)]
+
+    with connect() as db:
+        attempt = db.execute("SELECT attempt_count FROM jobs WHERE id=?", (envelope.job_id,)).fetchone()["attempt_count"]
+
+    def report(progress: dict) -> None:
+        # Also the job's heartbeat: see requeue_interrupted_training
+        try:
+            with transaction(immediate=True) as db:
+                db.execute("UPDATE jobs SET progress_json=?,updated_at=datetime('now') WHERE id=? AND status='running' AND attempt_count=?",
+                           (json.dumps(progress), envelope.job_id, attempt))
+        except sqlite3.OperationalError:  # a busy database must not end hours of training
+            logger.warning("Could not save progress of job %s", envelope.job_id, exc_info=True)
+
+    def cancelled() -> bool:
+        try:
+            with connect() as db:
+                row = db.execute("SELECT status,cancel_requested,attempt_count FROM jobs WHERE id=?", (envelope.job_id,)).fetchone()
+        except sqlite3.OperationalError:
+            return False
+        # A different attempt number means another worker has taken this job over
+        return row is None or row["status"] != "running" or bool(row["cancel_requested"]) or row["attempt_count"] != attempt
+
+    run_pipeline(command, log_path, report, cancelled)
+    config = json.loads((scene_dir / "scene.json").read_text(encoding="utf-8"))
+    # PlayCanvas cannot send our sign-in header when it downloads scene files, so the address
+    # itself carries an unguessable key. Only someone who may read this job result learns it.
+    base_url = f"/v1/scene-files/{envelope.job_id}/{secrets.token_urlsafe(32)}"
+    return JobResult(
+        job_id=envelope.job_id, job_type=envelope.job_type,
+        output={
+            "stage": "scene_ready", "scene_url": f"{base_url}/scene.json", "preset": preset,
+            "gaussian_count": config.get("metadata", {}).get("gaussianCount"),
+            "walkable": "walkableMap" in config, "metric_scale_registered": False,
+            "message": "Your walkable 3D scene is ready. Its scale is estimated, not measured.",
+        },
+        artifacts=[{"name": name, "url": f"{base_url}/{name}", "media_type": media_type}
+                   for name, media_type in SCENE_FILES.items() if (scene_dir / name).is_file()],
+    )
+
+
+def _default_training_python() -> str:
+    venv = REPO_ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    return str(venv) if venv.exists() else sys.executable
+
+
 HANDLERS: dict[str, JobHandler] = {
     "capture_preflight": _capture_preflight,
     "sparse_reconstruction": _sparse_reconstruction,
+    "splat_training": _splat_training,
 }
+QUICK_JOBS = ("capture_preflight",)
+LONG_JOBS = ("sparse_reconstruction", "splat_training")
+MAX_TRAINING_ATTEMPTS = 3
+
+
+def requeue_interrupted_training() -> None:
+    """Training reports every few seconds; silence means its worker died. Retry it.
+
+    The pipeline skips steps that already finished, so a retry continues rather than restarts.
+    """
+    with transaction(immediate=True) as db:
+        db.execute("""UPDATE jobs SET
+                        status=CASE WHEN cancel_requested THEN 'cancelled' WHEN attempt_count<? THEN 'queued' ELSE 'failed' END,
+                        error_code=CASE WHEN cancel_requested OR attempt_count<? THEN NULL ELSE 'scene_training_interrupted' END,
+                        worker_id=NULL,updated_at=datetime('now')
+                      WHERE kind='splat_training' AND status='running' AND updated_at<datetime('now','-3 minutes')""",
+                   (MAX_TRAINING_ATTEMPTS, MAX_TRAINING_ATTEMPTS))
 
 
 def migrate_legacy_queued_jobs() -> int:
@@ -212,10 +306,13 @@ def migrate_legacy_queued_jobs() -> int:
     return migrated
 
 
-def process_one_job() -> bool:
+def process_one_job(kinds: tuple[str, ...] = QUICK_JOBS + LONG_JOBS) -> bool:
     worker_id = str(uuid.uuid4())
+    if "splat_training" in kinds:
+        requeue_interrupted_training()
+    marks = ",".join("?" * len(kinds))
     with transaction(immediate=True) as db:
-        row = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created_at, id LIMIT 1").fetchone()
+        row = db.execute(f"SELECT * FROM jobs WHERE status='queued' AND kind IN ({marks}) ORDER BY created_at, id LIMIT 1", kinds).fetchone()
         if row is None:
             return False
         updated = db.execute(
@@ -246,6 +343,11 @@ def process_one_job() -> bool:
                 (result_json, json.dumps(report, separators=(",", ":")) if report is not None else None, row["id"], worker_id),
             )
         logger.info("Completed job %s", row["id"])
+    except JobCancelled:
+        with transaction(immediate=True) as db:
+            db.execute("""UPDATE jobs SET status='cancelled', finished_at=datetime('now'), updated_at=datetime('now')
+                          WHERE id=? AND status='running' AND worker_id=?""", (row["id"], worker_id))
+        logger.info("Cancelled job %s", row["id"])
     except ValidationError:
         _fail_job(row["id"], worker_id, "invalid_job_contract")
     except LookupError:

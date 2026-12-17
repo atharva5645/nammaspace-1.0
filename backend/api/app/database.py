@@ -62,13 +62,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id),
     tenant_id TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction')),
+    kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction', 'splat_training')),
     contract_version TEXT NOT NULL DEFAULT 'spatial-job.v1',
     input_json TEXT NOT NULL DEFAULT '{}',
     status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
     report_json TEXT,
     output_json TEXT,
     error_code TEXT,
+    progress_json TEXT,
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
     attempt_count INTEGER NOT NULL DEFAULT 0,
     worker_id TEXT,
     started_at TEXT,
@@ -168,6 +170,8 @@ def initialize_database() -> None:
             "contract_version": "TEXT NOT NULL DEFAULT 'spatial-job.v1'",
             "input_json": "TEXT NOT NULL DEFAULT '{}'",
             "output_json": "TEXT",
+            "progress_json": "TEXT",
+            "cancel_requested": "INTEGER NOT NULL DEFAULT 0",
             "attempt_count": "INTEGER NOT NULL DEFAULT 0",
             "worker_id": "TEXT",
             "started_at": "TEXT",
@@ -177,22 +181,26 @@ def initialize_database() -> None:
             if column not in job_columns:
                 db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {definition}")
         job_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()["sql"]
-        if "'sparse_reconstruction'" not in job_sql:
+        if "'splat_training'" not in job_sql:
             # SQLite cannot alter CHECK constraints. Preserve every queued,
             # running, and completed job while extending the supported kinds.
+            # One transaction, so an interrupted upgrade cannot lose the table.
             db.execute("PRAGMA foreign_keys = OFF")
-            db.execute("DROP TABLE IF EXISTS jobs_with_reconstruction")
-            db.execute("""CREATE TABLE jobs_with_reconstruction (
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DROP TABLE IF EXISTS jobs_rebuilt")
+            db.execute("""CREATE TABLE jobs_rebuilt (
                 id TEXT PRIMARY KEY,
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 tenant_id TEXT NOT NULL,
-                kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction')),
+                kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction', 'splat_training')),
                 contract_version TEXT NOT NULL DEFAULT 'spatial-job.v1',
                 input_json TEXT NOT NULL DEFAULT '{}',
                 status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
                 report_json TEXT,
                 output_json TEXT,
                 error_code TEXT,
+                progress_json TEXT,
+                cancel_requested INTEGER NOT NULL DEFAULT 0,
                 attempt_count INTEGER NOT NULL DEFAULT 0,
                 worker_id TEXT,
                 started_at TEXT,
@@ -200,12 +208,13 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )""")
-            columns = "id,project_id,tenant_id,kind,contract_version,input_json,status,report_json,output_json,error_code,attempt_count,worker_id,started_at,finished_at,created_at,updated_at"
-            db.execute(f"INSERT INTO jobs_with_reconstruction ({columns}) SELECT {columns} FROM jobs")
+            columns = "id,project_id,tenant_id,kind,contract_version,input_json,status,report_json,output_json,error_code,progress_json,cancel_requested,attempt_count,worker_id,started_at,finished_at,created_at,updated_at"
+            db.execute(f"INSERT INTO jobs_rebuilt ({columns}) SELECT {columns} FROM jobs")
             db.execute("DROP TABLE jobs")
-            db.execute("ALTER TABLE jobs_with_reconstruction RENAME TO jobs")
+            db.execute("ALTER TABLE jobs_rebuilt RENAME TO jobs")
             db.execute("CREATE INDEX jobs_queue ON jobs(status, created_at)")
             db.execute("CREATE INDEX jobs_tenant_project ON jobs(tenant_id, project_id, created_at)")
+            db.execute("COMMIT")
             db.execute("PRAGMA foreign_keys = ON")
     finally:
         db.close()

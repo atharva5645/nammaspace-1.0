@@ -196,6 +196,7 @@ body {
 .ns-poi-selection strong { color: var(--ns-text-main); font-size: 12px; }
 .ns-poi-selection span { margin-top: 2px; color: #bfdbfe; font-size: 10px; }
 .ns-poi-selection button { position: absolute; top: 5px; right: 6px; border: 0; color: var(--ns-text-muted); background: transparent; font-size: 18px; cursor: pointer; }
+.ns-poi-selection img { display: block; width: 100%; height: 110px; margin-top: 8px; border-radius: 5px; object-fit: cover; }
 .ns-poi-selection p { margin: 7px 0 0; color: var(--ns-text-muted); font-size: 10px; line-height: 1.4; }
 .ns-poi-selection code { color: #bfdbfe; font-size: 9px; }
 .ns-poi-outline-color { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; color: #bfdbfe; font-size: 11px; font-weight: 700; }
@@ -221,15 +222,6 @@ body {
 .ns-navigation-walkable { stroke: rgba(34,197,94,.9); stroke-width: 2; stroke-dasharray: 3 3; }
 .ns-navigation-obstacle { stroke: rgba(239,68,68,.95); stroke-width: 3; stroke-dasharray: 7 3; }
 .ns-navigation-destination { fill: #f59e0b; stroke: #fff7ed; stroke-width: 3; filter: drop-shadow(0 0 6px rgba(245,158,11,.85)); }
-.ns-navigation-minimap { position: absolute; left: 24px; bottom: 64px; z-index: 23; display: grid; width: 190px; height: 190px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: #0a0f14; box-shadow: 0 10px 36px rgba(0,0,0,.55), inset 0 0 0 5px rgba(0,0,0,.58); overflow: hidden; pointer-events: none; }
-.ns-navigation-minimap svg { width: 100%; height: 100%; }
-.ns-minimap-ground { fill: url(#ns-navigation-minimap-ground); }
-.ns-minimap-map-area { fill: #2b353d; stroke: #43515b; stroke-width: 2; }
-.ns-minimap-streets { fill: none; stroke: #11181d; stroke-width: 13; }
-.ns-minimap-motion-glow { fill: url(#ns-minimap-motion-glow); filter: url(#ns-minimap-glow-blur); }
-.ns-minimap-ring { fill: none; stroke: #26333c; stroke-width: 12; filter: drop-shadow(0 0 1px #000); }
-.ns-minimap-player { fill: #fff; stroke: #111820; stroke-width: 2.5; filter: drop-shadow(0 2px 3px rgba(0,0,0,.9)); transition: transform 40ms linear; }
-.ns-minimap-north { fill: rgba(255,255,255,.78); font-size: 10px; font-weight: 800; }
 .ns-calibration { position: absolute; z-index: 26; right: 20px; bottom: 20px; width: min(390px, calc(100vw - 40px)); max-height: 62vh; overflow: auto; padding: 10px; border: 1px solid var(--ns-panel-border); border-radius: 10px; background: rgba(18,20,28,.94); color: var(--ns-text-main); font-size: 11px; }
 .ns-poi-pick-mode canvas { cursor: crosshair; }
 .ns-poi-pick-preview { position: absolute; z-index: 25; transform: translate(-50%, -50%); color: #ffdf69; font-size: 28px; font-weight: 800; line-height: 1; text-shadow: 0 0 3px #000, 0 0 8px #000; pointer-events: none; }
@@ -1290,10 +1282,6 @@ body {
     .ns-vertical-controls { right: 12px; }
 }
 
-@media (max-height: 720px) {
-    .ns-navigation-minimap { bottom: 60px; width: 150px; height: 150px; }
-}
-
 @media (max-width: 560px) {
     .ns-editor-mode-btn { width: 35px; padding: 0; justify-content: center; }
     .ns-editor-mode-btn span { display: none; }
@@ -1301,6 +1289,5 @@ body {
     .ns-hud-select { width: 112px; min-width: 0; }
     .ns-poi-panel { right: 12px; width: auto; max-height: calc(100vh - 164px); }
     .ns-poi-results { max-height: min(220px, calc(100vh - 390px)); }
-    .ns-navigation-minimap { left: 12px; bottom: 76px; width: 150px; height: 150px; }
     .ns-explore-prompt { bottom: 12px; width: max-content; max-width: calc(100vw - 24px); }
 }

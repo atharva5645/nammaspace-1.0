@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react';
+
+import { matchPlaces, pickSpokenPlace } from '../search/matchPlaces';
+import { useVoiceInput } from '../search/useVoiceInput';
+import { VoiceButton } from '../search/VoiceButton';
 import type { SceneConfig, VenuePoi } from '../types/scene';
 
 type PoiSearchProps = {
@@ -15,11 +19,15 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
     const [query, setQuery] = useState('');
     const [isOpen, setIsOpen] = useState(true);
     const pois = scene.pois ?? [];
-    const normalized = query.trim().toLocaleLowerCase();
-    const matches = useMemo(
-        () => normalized ? pois.filter((poi) => `${poi.name} ${poi.category}`.toLocaleLowerCase().includes(normalized)) : pois,
-        [normalized, pois]
-    );
+    const matches = useMemo(() => matchPlaces(query, pois), [query, pois]);
+    const voice = useVoiceInput({
+        onInterim: setQuery,
+        onResult: (transcripts) => {
+            const { transcript, poi } = pickSpokenPlace(transcripts, pois);
+            setQuery(transcript);
+            if (poi) onSelect(poi);
+        }
+    });
     const placedCount = pois.filter((poi) => poi.coordinateStatus === 'verified' && poi.viewerPosition && poi.viewpoint).length;
     const draftCount = pois.filter((poi) => poi.coordinateStatus === 'draft').length;
 
@@ -47,11 +55,13 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
                 <input
                     id="poi-search"
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search POIs or categories"
+                    onChange={(event) => { voice.stop(); setQuery(event.target.value); }}
+                    placeholder={voice.listening ? 'Listening… say a place' : 'Search POIs or categories'}
                     autoComplete="off"
                 />
+                {voice.supported && <VoiceButton listening={voice.listening} onClick={voice.listening ? voice.finish : voice.start} />}
             </div>
+            {voice.error && <p className="ns-poi-search-label" role="status">{voice.error}</p>}
 
             <div className="ns-poi-results" role="listbox" aria-label={`${scene.name} POIs`}>
                 {matches.map((poi) => (
@@ -82,6 +92,8 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
                         <span>{selectedPoi.category}</span>
                     </div>
                     <button type="button" onClick={onClear} aria-label="Clear selected POI">×</button>
+                    {selectedPoi.photo && <img src={selectedPoi.photo} alt={selectedPoi.name} />}
+                    {selectedPoi.description && <p>{selectedPoi.description}</p>}
                     {selectedPoi.coordinateStatus === 'draft' && selectedPoi.viewerPosition && (
                         <p>Draft world position: <code>{selectedPoi.viewerPosition.map((value) => value.toFixed(4)).join(', ')}</code>{selectedPoi.draftOutline ? 'The colored dashed outline is saved with this POI as a draft shape. ' : draftMapReady ? 'The colored dashed outline is the current unsaved calibration boundary. Save it to this POI in coordinate calibration. ' : 'No outline is saved yet. Pick three or four corners in coordinate calibration. '}Saved in this browser for {scene.name}. Check its position before publishing it or using it for a route.</p>
                     )}

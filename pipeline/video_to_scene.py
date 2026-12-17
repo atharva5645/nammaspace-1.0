@@ -2,15 +2,16 @@
 
 Steps (each one is skipped if its output already exists, so a failed run can be resumed):
 
-  1. frames  - pick the sharpest frame in each time window of the video (OpenCV, no ffmpeg needed)
+  1. frames  - pick sharp frames spaced by camera movement so neighbours overlap
+               (frame_select.py, OpenCV, no ffmpeg needed)
   2. colmap  - estimate camera positions (COLMAP feature extraction, matching, mapping, undistortion)
   3. train   - train the Gaussian splat with gsplat (needs an NVIDIA GPU with CUDA)
   2b. dense  - only with --hybrid: photogrammetry depth maps + mesh (COLMAP dense, GPU)
   4. export  - with --hybrid, carve away blobs floating in front of measured surfaces
                (tools/carve_splat.py); then remove smoke/floaters (tools/clean_splat.py),
                compress to .sog plus LOD streaming files (splat-transform)
-  5. publish - copy the result into frontend/namma-space/public/scenes/<name>/ and write a
-               ready-to-paste scene config
+  5. publish - stand the scene upright, build its walkable map (tools/auto_scene.py), copy it
+               into frontend/namma-space/public/scenes/<name>/ and add it to the viewer's scene list
 
 Usage:
   python pipeline/video_to_scene.py --check
@@ -27,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -50,8 +52,6 @@ def default_colmap() -> str:
     if shutil.which("colmap"):
         return "colmap"
     for candidate in sorted(REPO_ROOT.glob("tools/colmap-*/**/colmap.exe"), reverse=True):
-        return str(candidate)
-    for candidate in sorted(REPO_ROOT.glob("tools/colmap-*/**/COLMAP.bat"), reverse=True):
         return str(candidate)
     return "colmap"
 
@@ -80,15 +80,19 @@ def run(cmd: list[str], cwd: Path | None = None, check: bool = True) -> int:
     return 0
 
 
-def run_colmap_threaded(cmd: list[str], threads_flag: str, threads: int) -> None:
+def run_colmap_threaded(cmd: list[str], gpu_flag: str, use_gpu: bool, threads_flag: str, threads: int) -> None:
     """Runs a COLMAP step, retrying with fewer threads if it crashes.
 
     The COLMAP 4.2.1 Windows build crashes intermittently (0xC0000409) when several
     threads run at once. Feature extraction and matching store finished work in the
     database and skip it on the next run, so a retry continues where the crash happened.
     """
+    if use_gpu:
+        if run(cmd + [gpu_flag, "1"], check=False) == 0:
+            return
+        log("  COLMAP failed on the GPU; continuing on the CPU (slower)")
     while True:
-        if run(cmd + [threads_flag, str(threads)], check=False) == 0:
+        if run(cmd + [gpu_flag, "0", threads_flag, str(threads)], check=False) == 0:
             return
         if threads == 1:
             sys.exit(f"COLMAP {cmd[1]} kept crashing even on a single thread.")
@@ -161,8 +165,8 @@ def check_tools(colmap: str, gsplat_root: Path | None) -> bool:
     if sys.platform == "win32" and result.returncode == 0:
         probe = ("import inspect, pycolmap.scene_manager as m; "
                  "print(\"struct.unpack('L',\" not in inspect.getsource(m))")
-        ok = subprocess.run([py, "-c", probe], capture_output=True, text=True).stdout.strip() == "True"
-        report("pycolmap fix", ok, "reads COLMAP .bin files on Windows",
+        patched = subprocess.run([py, "-c", probe], capture_output=True, text=True).stdout.strip() == "True"
+        report("pycolmap fix", patched, "reads COLMAP .bin files on Windows",
                f"{py} tools/patch_pycolmap_windows.py")
 
     trainer = gsplat_root / "examples" / "simple_trainer.py" if gsplat_root else None
@@ -228,47 +232,173 @@ def extract_frames(video: Path, out_dir: Path, fps: float, max_frames: int,
     return kept
 
 
+def extract_overlapping_frames(video: Path, out_dir: Path, max_frames: int,
+                               min_sharpness: float, max_width: int) -> int:
+    sys.path.insert(0, str(Path(__file__).parent))
+    from frame_select import extract
+
+    try:
+        picked = extract(video, out_dir, max_frames, min_sharpness, max_width)
+    except ValueError as error:
+        sys.exit(str(error))
+    kept = len(picked.indices)
+    log(f"kept {kept} of {picked.candidates} analysed frames, spaced by camera movement")
+    if picked.forced_gaps:
+        log(f"WARNING: the camera moved too fast in {picked.forced_gaps} place(s); blurred frames were used there.")
+    if kept < 50:
+        log("WARNING: fewer than 50 usable frames. Recapture more slowly, with better light, for good results.")
+    return kept
+
+
 # --------------------------------------------------------------------------- step 2: colmap
 
-def run_colmap(colmap: str, images: Path, work: Path, frame_count: int, use_gpu: bool) -> Path:
+# A few hundred points place a camera well. Without a limit, 4,400 frames gave 2 million point tracks
+# and ran out of memory on a 16 GB laptop.
+GLOBAL_SOLVER_LIMITS = ("--GlobalMapper.track_required_tracks_per_view", "300")
+
+
+def count_rows(db: Path, query: str) -> int:
+    """First value of a query on COLMAP's database; -1 when the database is damaged or incomplete."""
+    import sqlite3
+    connection = sqlite3.connect(db)
+    try:
+        return int(connection.execute(query).fetchone()[0])
+    except sqlite3.Error:
+        return -1
+    finally:
+        connection.close()
+
+
+def read_camera_centres(model: Path) -> dict[str, tuple[float, float, float]]:
+    """Image name -> camera position, from a sparse model's images.bin."""
+    data = (model / "images.bin").read_bytes()
+    centres, at = {}, 8
+    for _ in range(struct.unpack_from("<Q", data)[0]):
+        w, x, y, z, tx, ty, tz = struct.unpack_from("<7d", data, at + 4)
+        at += 64
+        end = data.index(0, at)
+        name = data[at:end].decode()
+        at = end + 1
+        at += 8 + 24 * struct.unpack_from("<Q", data, at)[0]
+        # centre = -R^T t, with R from the (w, x, y, z) quaternion
+        rot = ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+               (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+               (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)))
+        centres[name] = tuple(-(rot[0][i] * tx + rot[1][i] * ty + rot[2][i] * tz) for i in range(3))
+    return centres
+
+
+def stray_cameras(model: Path) -> list[str]:
+    """Cameras placed far away from all the others, which means they were solved wrongly."""
+    import numpy as np
+    centres = read_camera_centres(model)
+    xyz = np.array(list(centres.values()))
+    distance = np.linalg.norm(xyz - np.median(xyz, axis=0), axis=1)
+    return [name for name, d in zip(centres, distance) if d > 4 * np.percentile(distance, 90)]
+
+
+def sharpest_frames(images: Path, names: list[str], keep: int) -> list[str]:
+    """The sharpest frame of each of `keep` equal groups along the video."""
+    from concurrent.futures import ThreadPoolExecutor
+    import cv2
+
+    def sharpness(name: str) -> float:
+        gray = cv2.imread(str(images / name), cv2.IMREAD_REDUCED_GRAYSCALE_2)
+        return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+    names = sorted(names)
+    with ThreadPoolExecutor(8) as pool:
+        score = dict(zip(names, pool.map(sharpness, names)))
+    edges = [round(len(names) * i / keep) for i in range(keep + 1)]
+    return [max(names[a:b], key=score.__getitem__) for a, b in zip(edges, edges[1:]) if b > a]
+
+
+def run_colmap(colmap: str, images: Path, work: Path, frame_count: int, use_gpu: bool, train_frames: int) -> Path:
     """Returns a folder laid out as gsplat expects: images/ + sparse/0/."""
     db = work / "database.db"
     sparse = work / "sparse"
     dataset = work / "dataset"
     sparse.mkdir(parents=True, exist_ok=True)
-    db.unlink(missing_ok=True)  # a crashed earlier run can leave a half-written database
+    if db.exists() and count_rows(db, "select count(*) from keypoints") < 1:
+        db.unlink()  # a crashed earlier run can leave a half-written database
 
-    # The COLMAP 4.2.1 CUDA build crashes on GPU SIFT with NVIDIA driver 566 (CUDA 12.7),
-    # so the CPU is the default. Multi-threaded runs also crash now and then, which
-    # run_colmap_threaded handles by resuming with fewer threads.
-    gpu = "1" if use_gpu else "0"
     threads = min(6, os.cpu_count() or 4)
     run_colmap_threaded([colmap, "feature_extractor", "--database_path", db, "--image_path", images,
                          "--ImageReader.single_camera", "1", "--ImageReader.camera_model", "OPENCV",
-                         "--FeatureExtraction.use_gpu", gpu], "--FeatureExtraction.num_threads", threads)
-    if frame_count <= 250:
-        match_cmd = [colmap, "exhaustive_matcher", "--database_path", db, "--FeatureMatching.use_gpu", gpu]
+                         "--SiftExtraction.max_num_features", "4096"],
+                        "--FeatureExtraction.use_gpu", use_gpu, "--FeatureExtraction.num_threads", threads)
+    if frame_count <= (400 if use_gpu else 250):
+        match_cmd = [colmap, "exhaustive_matcher", "--database_path", db]
     else:
-        # Video frames are in order: match each frame with its neighbours (much faster)
-        match_cmd = [colmap, "sequential_matcher", "--database_path", db, "--FeatureMatching.use_gpu", gpu,
-                     "--SequentialMatching.overlap", "20", "--SequentialMatching.quadratic_overlap", "1"]
-    run_colmap_threaded(match_cmd, "--FeatureMatching.num_threads", threads)
-    run([colmap, "mapper", "--database_path", db, "--image_path", images, "--output_path", sparse])
+        # Video frames are in order: match each frame with its neighbours, plus the frames that
+        # look most alike, so places filmed twice are joined (much faster than all pairs)
+        match_cmd = [colmap, "sequential_matcher", "--database_path", db,
+                     "--SequentialMatching.overlap", "8", "--SequentialMatching.quadratic_overlap", "1",
+                     "--SequentialMatching.loop_detection", "1", "--SequentialMatching.loop_detection_period", "10",
+                     "--SequentialMatching.loop_detection_num_images", "25",
+                     "--SequentialMatching.loop_detection_max_num_features", "1000"]
+    # Guided matching finds many more matches on repetitive surfaces. Its GPU memory grows with the
+    # allowed number of features per photo, and the default (32768) does not fit on a 4 GB card.
+    match_cmd += ["--FeatureMatching.guided_matching", "1", "--FeatureMatching.max_num_matches", "8192"]
+    matched = "select count(*) from two_view_geometries where rows > 0"
+    run_colmap_threaded(match_cmd, "--FeatureMatching.use_gpu", use_gpu, "--FeatureMatching.num_threads", threads)
+    if use_gpu and count_rows(db, matched) < 1:  # COLMAP reports success even when the GPU matcher never started
+        log("  no matches from the GPU; matching on the CPU (slower)")
+        run_colmap_threaded(match_cmd, "--FeatureMatching.use_gpu", False, "--FeatureMatching.num_threads", threads)
+    log(f"  {count_rows(db, matched)} overlapping frame pairs found")
 
-    models = [d for d in sparse.iterdir() if d.is_dir()]
-    if not models:
+    def solve(command: str, target: Path, *options: str) -> tuple[int, Path | None]:
+        target.mkdir(parents=True, exist_ok=True)
+        run([colmap, command, "--database_path", db, "--image_path", images, "--output_path", target, *options],
+            check=False)
+        best = max((d for d in target.iterdir() if d.is_dir()), key=count_registered_images, default=None)
+        if best is None or count_registered_images(best) == 0:
+            return 0, None
+        strays = stray_cameras(best)
+        if strays:
+            log(f"  {len(strays)} camera(s) were placed far outside the scene and are ignored")
+            best = without_images(best, strays, target / "trusted")
+        return count_registered_images(best), best
+
+    def without_images(model: Path, names: list[str], target: Path) -> Path:
+        target.mkdir(parents=True, exist_ok=True)
+        listing = target / "removed_images.txt"
+        listing.write_text("\n".join(names) + "\n", encoding="utf-8")
+        run([colmap, "image_deleter", "--input_path", model, "--output_path", target, "--image_names_path", listing])
+        return target
+
+    # The global solver places all cameras at once, in minutes instead of hours on long videos.
+    # The step-by-step one is slower but copes better when it leaves many frames out.
+    best_count, best = 0, None
+    if frame_count > 400:
+        # It needs a good estimate of the lens first
+        run([colmap, "view_graph_calibrator", "--database_path", db], check=False)
+        best_count, best = solve("global_mapper", sparse / "global", *GLOBAL_SOLVER_LIMITS)
+    if best_count < 0.7 * frame_count:
+        if best:
+            log(f"  the fast solver placed only {best_count}/{frame_count} frames; trying the slower one")
+        count, model = solve("mapper", sparse / "incremental")
+        if count > best_count:
+            best = model
+    if best is None:
         sys.exit("COLMAP could not reconstruct any cameras. The capture needs more overlap/texture.")
-    best = max(models, key=count_registered_images)
     registered = count_registered_images(best)
     ratio = registered / max(1, frame_count)
     log(f"COLMAP registered {registered}/{frame_count} frames ({ratio:.0%}) in model {best.name}")
     if ratio < 0.7:
         log("WARNING: under 70% of frames registered. Expect holes; consider recapturing more slowly.")
 
-    run([colmap, "image_undistorter", "--image_path", images, "--input_path", best,
+    if registered > train_frames:
+        names = list(read_camera_centres(best))
+        chosen = set(sharpest_frames(images, names, train_frames))
+        log(f"training will use the sharpest {len(chosen)} of them")
+        best = without_images(best, [n for n in names if n not in chosen], sparse / "train")
+
+    solved = work / "solved"  # the final cameras, before lens correction; photogrammetry starts from these
+    shutil.copytree(best, solved, dirs_exist_ok=True)
+    run([colmap, "image_undistorter", "--image_path", images, "--input_path", solved,
          "--output_path", dataset, "--output_type", "COLMAP"])
-    # image_undistorter writes sparse/*.bin; gsplat wants sparse/0/*.bin, and COLMAP's
-    # dense step (--hybrid) still needs them in sparse/, so copy rather than move.
+    # image_undistorter writes sparse/*.bin; gsplat wants sparse/0/*.bin.
     # (on Windows, gsplat's pycolmap needs tools/patch_pycolmap_windows.py to read them)
     target = dataset / "sparse" / "0"
     target.mkdir(parents=True, exist_ok=True)
@@ -279,8 +409,8 @@ def run_colmap(colmap: str, images: Path, work: Path, frame_count: int, use_gpu:
 
 # --------------------------------------------------------------------------- step 2b: photogrammetry
 
-def find_gpu_colmap(preferred: str) -> str:
-    """A COLMAP whose CUDA actually runs here; the dense step has no CPU fallback.
+def find_gpu_colmap(preferred: str) -> str | None:
+    """A COLMAP whose CUDA actually runs here, or None. Photogrammetry has no CPU fallback.
 
     COLMAP 4.2.1 is built with CUDA 13 and aborts (0xC0000409) on NVIDIA drivers older
     than 580; the 4.0.4 build (CUDA 12.9) runs on driver 566. Each candidate is tested
@@ -289,7 +419,7 @@ def find_gpu_colmap(preferred: str) -> str:
     import cv2
     import numpy as np
     import tempfile
-    candidates = [preferred] + [str(p) for p in sorted(REPO_ROOT.glob("tools/colmap-*/COLMAP.bat"))]
+    candidates = [preferred] + [str(p) for p in sorted(REPO_ROOT.glob("tools/colmap-*/bin/colmap.exe"))]
     with tempfile.TemporaryDirectory() as tmp:
         img_dir = Path(tmp) / "img"
         img_dir.mkdir()
@@ -303,29 +433,32 @@ def find_gpu_colmap(preferred: str) -> str:
             log(f"  GPU test {'passed' if ok else 'failed'}: {exe}")
             if ok:
                 return exe
-    sys.exit("No COLMAP with working CUDA found. Update the NVIDIA driver, or put a COLMAP build "
-             "made with an older CUDA (e.g. 4.0.4) under tools/colmap-*/.")
+    return None
 
 
-def run_dense(colmap: str, dataset: Path, max_size: int) -> Path:
+def run_dense(colmap: str, dataset: Path, images: Path, dense: Path, max_size: int) -> bool:
     """Photogrammetry: per-photo depth maps, a dense point cloud and a mesh (all on the GPU).
 
     The depth maps let carve_splat.py delete splat blobs floating in front of real
     surfaces; the mesh is the base for collision and navigation.
     """
-    sparse = dataset / "sparse"
-    if not list(sparse.glob("*.bin")):  # older runs moved them into sparse/0
-        for f in (sparse / "0").glob("*.bin"):
-            shutil.copy2(f, sparse / f.name)
-    colmap = find_gpu_colmap(colmap)
-    run([colmap, "patch_match_stereo", "--workspace_path", dataset, "--workspace_format", "COLMAP",
-         "--PatchMatchStereo.max_image_size", str(max_size),
+    gpu_colmap = find_gpu_colmap(colmap)
+    if gpu_colmap is None:
+        log("WARNING: no COLMAP with working CUDA found, so smoke is not removed. Update the NVIDIA "
+            "driver, or unpack a build made with an older CUDA (4.0.4) into tools/colmap-4.0.4/.")
+        return False
+    colmap = gpu_colmap
+    # A copy of the photos at the size used for measuring, so the training photos stay sharp
+    if not (dense / "sparse" / "images.bin").exists():
+        run([colmap, "image_undistorter", "--image_path", images, "--input_path", dataset.parent / "solved",
+             "--output_path", dense, "--output_type", "COLMAP", "--max_image_size", str(max_size)])
+    run([colmap, "patch_match_stereo", "--workspace_path", dense, "--workspace_format", "COLMAP",
          "--PatchMatchStereo.geom_consistency", "true"])
-    run([colmap, "stereo_fusion", "--workspace_path", dataset, "--workspace_format", "COLMAP",
-         "--input_type", "geometric", "--output_path", dataset / "fused.ply"])
-    run([colmap, "poisson_mesher", "--input_path", dataset / "fused.ply",
-         "--output_path", dataset / "mesh.ply"])
-    return dataset / "mesh.ply"
+    run([colmap, "stereo_fusion", "--workspace_path", dense, "--workspace_format", "COLMAP",
+         "--input_type", "geometric", "--output_path", dense / "fused.ply"])
+    run([colmap, "poisson_mesher", "--input_path", dense / "fused.ply",
+         "--output_path", dense / "mesh.ply"])
+    return True
 
 
 # --------------------------------------------------------------------------- step 3: train
@@ -375,23 +508,23 @@ def train_gsplat(gsplat_root: Path, dataset: Path, out: Path, preset: dict, bila
 
 # --------------------------------------------------------------------------- step 4: export
 
-def export_web(ply: Path, out: Path, dense_dataset: Path | None = None) -> None:
+def export_web(ply: Path, out: Path, dataset: Path, dense: Path | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     st = [npx(), "-y", SPLAT_TRANSFORM, "-w"]
     clean = out / "clean.ply"
     half = out / "half.ply"
     sys.path.insert(0, str(Path(__file__).with_name("tools")))
     from clean_splat import SAFE, clean_any, print_report
-    if dense_dataset is not None:
+    if dense is not None:
         # Hybrid: delete blobs floating in front of surfaces photogrammetry measured.
         # Blobs behind surfaces (reflections) and where there is no depth are kept.
         from carve_splat import carve, export_mesh
         log("carving smoke with photogrammetry depth maps")
-        r = carve(ply, dense_dataset, out / "carved.ply")
+        r = carve(ply, dataset, out / "carved.ply", depth_workspace=dense)
         log(f"  removed {r['removed_free_space']} floating blobs; "
             f"{r['never_checked_no_depth']} had no depth and were kept")
         ply = out / "carved.ply"
-        export_mesh(dense_dataset / "mesh.ply", dense_dataset, out / "mesh.ply")
+        export_mesh(dense / "mesh.ply", dataset, out / "mesh.ply")
         log(f"  mesh for collision/navigation (splat coordinates): {out / 'mesh.ply'}")
     # Safe cleanup only: broken blobs and ones far outside the scene. The aggressive
     # opacity/size rules punch holes in white walls of splats trained with depth loss
@@ -410,85 +543,123 @@ def export_web(ply: Path, out: Path, dense_dataset: Path | None = None) -> None:
 
 # --------------------------------------------------------------------------- step 5: publish
 
-def publish(name: str, export_dir: Path, preset_name: str, frames: int) -> None:
-    dest = PUBLIC_DIR / "scenes" / name
+def scene_config(name: str, title: str, export_dir: Path, dataset: Path, preset_name: str, frames: int, base_url: str) -> dict:
+    """Viewer settings for this scene: upright, in metres, with a walkable map when possible."""
+    sys.path.insert(0, str(Path(__file__).with_name("tools")))
+    from clean_splat import read_ply_count
+
+    note = f"Phone video via video_to_scene.py ({preset_name}, {frames} frames)"
+    clean = export_dir / "clean.ply"
+    count = read_ply_count(clean)
+    cameras = export_dir / "cameras.json"
+    if not cameras.exists():
+        run([training_python(), Path(__file__).with_name("tools") / "dump_cameras.py", dataset, cameras], check=False)
+    try:
+        from auto_scene import load_poses, make_scene
+        config, notes = make_scene(clean, load_poses(cameras), export_dir, name, title, base_url, count, note)
+        for line in notes:
+            log(f"  scene: {line}")
+        return config
+    except (ImportError, OSError, ValueError) as error:
+        log(f"WARNING: could not level the scene automatically ({error}). Adjust it with the Editor panel.")
+    return {
+        "id": name, "name": title, "asset": f"{base_url}/scene.sog", "useLod": False,
+        "splatBudget": max(500_000, int(count * 1.05)), "splatBudgetMode": "limit",
+        "transform": {"position": [0, 0, 0], "rotation": [180, 0, 0], "scale": [1, 1, 1]},
+        "camera": {"position": [0, 0, 0], "lookAt": [0, 0, -1], "fov": 70, "clearColor": "#0c0d12"},
+        "navigation": {"mode": "first-person", "eyeHeight": 0, "movementSpeed": 0.6, "fastMovementSpeed": 1.5,
+                       "lookSensitivity": 0.12, "lookSmoothing": 20, "pitchRange": [-85, 85], "boundaryMargin": 0.2},
+        "bounds": {"min": [-10, -10, -10], "max": [10, 10, 10]}, "waypoints": [],
+        "metadata": {"splatFormat": "SOG", "gaussianCount": count, "captureSource": note},
+    }
+
+
+def publish(name: str, title: str, export_dir: Path, dataset: Path, preset_name: str, frames: int,
+            output_dir: Path | None) -> None:
+    """Copy the scene to the viewer and register it, or just collect its files in output_dir."""
+    dest = output_dir or PUBLIC_DIR / "scenes" / name
     dest.mkdir(parents=True, exist_ok=True)
+    # In output_dir mode the paths stay relative; whoever serves the files makes them absolute
+    base_url = "." if output_dir else f"/scenes/{name}"
+    config = scene_config(name, title, export_dir, dataset, preset_name, frames, base_url)
     shutil.copy2(export_dir / "scene.sog", dest / "scene.sog")
-    if (dest / "lod").exists():
-        shutil.rmtree(dest / "lod")
-    shutil.copytree(export_dir / "lod", dest / "lod")
-
-    lod_meta = json.loads((dest / "lod" / "lod-meta.json").read_text())
-    lod0 = (lod_meta.get("counts") or [lod_meta.get("count", 500_000)])[0]
-    budget = int(lod0 * 1.05)
-    ident = "".join(p.capitalize() for p in name.replace("_", "-").split("-"))
-    snippet = f"""import type {{ SceneConfig }} from '../types/scene';
-
-// Generated by pipeline/video_to_scene.py ({preset_name} preset, {frames} frames).
-// Add it to src/config/sceneConfig.ts and the scene list in App.tsx / NavigationBar.tsx.
-// Adjust camera, bounds and transform after a first look in the viewer (the Editor panel helps).
-export const {ident[0].lower() + ident[1:]}SceneConfig: SceneConfig = {{
-    id: '{name}',
-    name: '{name}',
-    asset: '/scenes/{name}/scene.sog',
-    lodAsset: '/scenes/{name}/lod/lod-meta.json',
-    useLod: true,
-    splatBudget: {budget},
-    splatBudgetMode: 'limit',
-    // COLMAP is Y-down; this flips the scene upright for PlayCanvas
-    transform: {{ position: [0, 0, 0], rotation: [180, 0, 0], scale: [1, 1, 1] }},
-    camera: {{ position: [0, 0, 0], lookAt: [0, 0, -1], fov: 70, clearColor: '#0c0d12' }},
-    navigation: {{
-        mode: 'first-person',
-        eyeHeight: 0,
-        movementSpeed: 0.6,
-        fastMovementSpeed: 1.5,
-        lookSensitivity: 0.12,
-        lookSmoothing: 20,
-        pitchRange: [-85, 85],
-        boundaryMargin: 0.2,
-    }},
-    bounds: {{ min: [-10, -10, -10], max: [10, 10, 10] }},
-    waypoints: [],
-    metadata: {{
-        splatFormat: 'SOG + streamed LOD',
-        gaussianCount: {lod0},
-        coordinateConvention: 'COLMAP Y-down / PlayCanvas Y-up',
-        captureSource: 'Phone video via video_to_scene.py ({preset_name})',
-        graphicsEngine: 'PlayCanvas 2.x WebGL/WebGPU',
-        fidelity: '{preset_name}',
-    }},
-}};
-"""
-    (dest / "scene-config.ts.txt").write_text(snippet, encoding="utf-8")
+    for extra in ("walkable.json", "walkable.png"):
+        if (export_dir / extra).exists() and "walkableMap" in config:
+            shutil.copy2(export_dir / extra, dest / extra)
+        else:
+            (dest / extra).unlink(missing_ok=True)
+    if output_dir is None:
+        if (dest / "lod").exists():
+            shutil.rmtree(dest / "lod")
+        shutil.copytree(export_dir / "lod", dest / "lod")
+        config["lodAsset"] = f"{base_url}/lod/lod-meta.json"
+        config["useLod"] = True
+    (dest / "scene.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    if output_dir is None:
+        registry = PUBLIC_DIR / "scenes" / "published.json"
+        entries = json.loads(registry.read_text(encoding="utf-8")) if registry.exists() else []
+        registry.write_text(json.dumps(sorted({*entries, name}), indent=2) + "\n", encoding="utf-8")
+        log(f"open it at http://localhost:5173/?scene={name}")
     log(f"published to {dest}")
-    log(f"scene config to paste: {dest / 'scene-config.ts.txt'}")
 
 
 # --------------------------------------------------------------------------- main
 
+VIDEO_DIR = REPO_ROOT / "videos"
+VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv"}
+
+
+def newest_video() -> Path | None:
+    videos = [f for f in VIDEO_DIR.glob("*") if f.suffix.lower() in VIDEO_TYPES]
+    return max(videos, key=lambda f: f.stat().st_mtime, default=None)
+
+
+def use_training_python() -> None:
+    """Restart inside .venv when started with another Python: smoke removal needs its PyTorch."""
+    python = training_python()
+    if Path(python).resolve() != Path(sys.executable).resolve() and Path(sys.prefix) != REPO_ROOT / ".venv":
+        sys.exit(subprocess.run([python, "-u", str(Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+
+
+def keep_awake() -> None:
+    """Stops Windows from going to sleep by itself until this program ends."""
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
+
 def main() -> None:
+    use_training_python()
+    keep_awake()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="only check which tools are installed")
-    ap.add_argument("--video", type=Path, help="input video from the phone (.mp4/.mov)")
-    ap.add_argument("--name", help="scene id, e.g. my-room")
+    ap.add_argument("--video", type=Path, help="input video from the phone (default: the newest one in videos/)")
+    ap.add_argument("--name", help="scene id, e.g. my-room (default: made from the video file name)")
+    ap.add_argument("--title", help="name shown in the viewer (default: made from --name)")
     ap.add_argument("--preset", choices=PRESETS, default="draft")
     ap.add_argument("--work-dir", type=Path, help="working folder (default: data/scenes/<name>)")
+    ap.add_argument("--output-dir", type=Path,
+                    help="put the finished scene files here instead of the viewer's public folder")
     ap.add_argument("--colmap", default=default_colmap(), help="colmap executable (default: PATH or tools/colmap-*)")
-    ap.add_argument("--colmap-gpu", action="store_true",
-                    help="run COLMAP feature extraction/matching on the GPU (needs NVIDIA driver 570+)")
+    ap.add_argument("--colmap-gpu", action=argparse.BooleanOptionalAction, default=True,
+                    help="run COLMAP on the GPU when an installed build works with the NVIDIA driver (on by default)")
     ap.add_argument("--gsplat-root", type=Path, default=REPO_ROOT / "external" / "gsplat")
-    ap.add_argument("--fps", type=float, default=3.0, help="frames kept per second of video")
-    ap.add_argument("--max-frames", type=int, default=400)
+    ap.add_argument("--frame-selection", choices=["overlap", "window"], default="overlap",
+                    help="overlap: space frames by camera movement (default). window: sharpest per time window")
+    ap.add_argument("--fps", type=float, default=3.0, help="frames kept per second of video (window selection)")
+    ap.add_argument("--max-frames", type=int, default=5000,
+                    help="most frames used to work out the camera path")
+    ap.add_argument("--train-frames", type=int, default=900,
+                    help="most frames used for training; the sharpest ones are chosen")
     ap.add_argument("--min-sharpness", type=float, default=60.0, help="Laplacian variance below this = blurry")
     ap.add_argument("--max-width", type=int, default=1920, help="downscale frames wider than this")
     ap.add_argument("--no-bilateral-grid", dest="bilateral_grid", action="store_false",
                     help="turn off exposure compensation between frames (on by default)")
     ap.add_argument("--steps", type=int, help="override the preset's training steps (e.g. 500 for a quick test)")
-    ap.add_argument("--hybrid", action="store_true",
-                    help="also run photogrammetry (COLMAP dense) and use its depth maps to carve "
-                         "smoke out of the splat; writes a mesh for collision (needs a CUDA COLMAP)")
-    ap.add_argument("--dense-size", type=int, default=1000,
+    ap.add_argument("--hybrid", action=argparse.BooleanOptionalAction, default=True,
+                    help="measure real surfaces with photogrammetry (COLMAP dense) and delete smoke "
+                         "floating in front of them (on by default; needs a CUDA COLMAP)")
+    ap.add_argument("--dense-size", type=int, default=640,
                     help="max image size for photogrammetry depth maps (lower = faster, less VRAM)")
     ap.add_argument("--stop-after", choices=["frames", "colmap", "dense", "train", "export", "publish"],
                     default="publish")
@@ -496,8 +667,15 @@ def main() -> None:
 
     if args.check:
         sys.exit(0 if check_tools(args.colmap, args.gsplat_root) else 1)
-    if not args.video or not args.name:
-        ap.error("--video and --name are required (or use --check)")
+    args.video = args.video or newest_video()
+    if not args.video:
+        ap.error(f"no video found: put one in {VIDEO_DIR} or use --video")
+    if not args.video.is_file():
+        ap.error(f"video not found: {args.video}")
+    args.video = args.video.resolve()
+    args.name = args.name or re.sub(r"[^a-z0-9]+", "-", args.video.stem.lower()).strip("-")[:64] or "scene"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.name):
+        ap.error("--name may only use letters, digits, - and _")
 
     work = args.work_dir or REPO_ROOT / "data" / "scenes" / args.name
     work.mkdir(parents=True, exist_ok=True)
@@ -519,8 +697,15 @@ def main() -> None:
         frame_count = len(frames)
     else:
         log("step 1/5: extracting sharp frames")
-        frame_count = extract_frames(args.video, frames_dir, args.fps, args.max_frames,
-                                     args.min_sharpness, args.max_width)
+        if args.frame_selection == "overlap":
+            frame_count = extract_overlapping_frames(args.video, frames_dir, args.max_frames,
+                                                     args.min_sharpness, args.max_width)
+        else:
+            frame_count = extract_frames(args.video, frames_dir, args.fps, args.max_frames,
+                                         args.min_sharpness, args.max_width)
+    if frame_count < 8:
+        shutil.rmtree(frames_dir, ignore_errors=True)
+        sys.exit(f"Too few usable frames ({frame_count}): the video is too short, dark or blurry.")
     if args.stop_after == "frames":
         return
 
@@ -530,17 +715,20 @@ def main() -> None:
         log("step 2 skipped: camera poses already computed")
     else:
         log("step 2/5: estimating camera poses with COLMAP")
-        dataset = run_colmap(args.colmap, frames_dir, work / "colmap", frame_count, args.colmap_gpu)
+        gpu_colmap = find_gpu_colmap(args.colmap) if args.colmap_gpu else None
+        dataset = run_colmap(gpu_colmap or args.colmap, frames_dir, work / "colmap", frame_count, bool(gpu_colmap),
+                             args.train_frames)
     if args.stop_after == "colmap":
         return
 
     # 2b. photogrammetry (only with --hybrid)
+    dense = work / "colmap" / "dense"
     if args.hybrid:
-        if (dataset / "mesh.ply").exists():
+        if (dense / "mesh.ply").exists():
             log("step 2b skipped: photogrammetry already done")
         else:
             log("step 2b: photogrammetry depth maps + mesh (COLMAP dense, GPU)")
-            run_dense(args.colmap, dataset, args.dense_size)
+            args.hybrid = run_dense(args.colmap, dataset, frames_dir, dense, args.dense_size)
     if args.stop_after == "dense":
         return
 
@@ -562,13 +750,14 @@ def main() -> None:
         log("step 4 skipped: web files already exported")
     else:
         log("step 4/5: cleaning and compressing for the web")
-        export_web(ply, export_dir, dataset if args.hybrid else None)
+        export_web(ply, export_dir, dataset, dense if args.hybrid else None)
     if args.stop_after == "export":
         return
 
     # 5. publish
     log("step 5/5: publishing to the viewer")
-    publish(args.name, export_dir, args.preset, frame_count)
+    title = args.title or args.name.replace("-", " ").replace("_", " ").strip().title()
+    publish(args.name, title, export_dir, dataset, args.preset, frame_count, args.output_dir)
     log("finished. Start the viewer with: cd frontend/namma-space && npm run dev")
 
 

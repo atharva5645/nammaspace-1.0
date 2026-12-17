@@ -142,6 +142,10 @@ class ProjectUploadSummary(BaseModel):
     status: Literal["receiving", "complete", "rejected"]
 
 
+class SceneJobCreate(BaseModel):
+    preset: Literal["draft", "final"] = "draft"
+
+
 class JobResponse(BaseModel):
     job_id: str
     project_id: str
@@ -151,6 +155,8 @@ class JobResponse(BaseModel):
     report: dict | None = None
     result: dict | None = None
     error_code: str | None = None
+    progress: dict | None = None
+    cancel_requested: bool = False
     created_at: str
     updated_at: str
 
@@ -160,6 +166,7 @@ class ProjectWorkspaceResponse(ProjectResponse):
     sop_acknowledgments: list[str]
     uploads: list[ProjectUploadSummary]
     latest_job: JobResponse | None = None
+    scene_job: JobResponse | None = None
 
 
 class ProjectListItem(BaseModel):

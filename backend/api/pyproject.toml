@@ -16,6 +16,9 @@ dependencies = [
   "pillow-heif>=0.18,<2"
 ]
 
+[project.optional-dependencies]
+test = ["httpx2>=2"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]

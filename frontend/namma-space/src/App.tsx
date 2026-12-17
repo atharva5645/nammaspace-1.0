@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { publicDefaultScene, scenesById, sceneOptions } from './config/sceneCatalog';
 import { ViewerCanvas } from './components/ViewerCanvas';
+import { SELECT_SCENE_EVENT } from './components/ScenePatcher';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ErrorScreen } from './components/ErrorScreen';
 import { NavigationBar } from './components/NavigationBar';
@@ -10,6 +11,16 @@ import { VerticalControls } from './components/VerticalControls';
 import { PoiSearch } from './components/PoiSearch';
 import { VenueCalibration } from './components/VenueCalibration';
 import type { CalibrationPoint } from './components/VenueCalibration';
+import { PathRecorder } from './components/PathRecorder';
+import { WalkControls } from './components/WalkControls';
+import { FLOOR_PICK_EVENT, WALK_EVENT } from './controls/FirstPersonControls';
+import type { FloorPickEventDetail, WalkEventDetail } from './controls/FirstPersonControls';
+import { loadWalkableGrid } from './navigation/walkableGrid';
+import type { WalkableGrid } from './navigation/walkableGrid';
+import { arLink, supportsAr } from './ar/places';
+import { PlaceSearch } from './search/PlaceSearch';
+import { favouredPathTo, favouredPois, followFavouredPath, pathLength, readFavouredPaths, saveFavouredPaths, withFavouredPath } from './navigation/favouredPaths';
+import type { FavouredPath, FavouredPaths } from './navigation/favouredPaths';
 import { planRoute, worldToFloorMap } from './navigation/routePlanner';
 import type { FloorMapTransform, NavigationPolygon, RouteNavigationConfig, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
 
@@ -19,7 +30,10 @@ export interface ExistingViewerProps {
 
 const outlineColorStorageKey = 'nammaspace:poi-outline-colors-v1';
 const legacyPlayroomColorKey = 'nammaspace:playroom-poi-outline-colors-v1';
+const noFavouredPaths: FavouredPath[] = [];
 const emptyCalibrationPoints: CalibrationPoint[] = [];
+/** Place list, place markers and coordinate calibration are for setting up a scene: add `&tools` to the link to see them. */
+const showVenueTools = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('tools');
 function readOutlineColors(): Record<string, string> {
     try {
         const legacy: unknown = JSON.parse(localStorage.getItem(legacyPlayroomColorKey) || '{}');
@@ -76,6 +90,21 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
     const [poiOutlineColors, setPoiOutlineColors] = useState<Record<string, string>>(readOutlineColors);
     useEffect(() => { localStorage.setItem(outlineColorStorageKey, JSON.stringify(poiOutlineColors)); }, [poiOutlineColors]);
     const [routeWorldPoints, setRouteWorldPoints] = useState<Vec3Tuple[]>([]);
+    const [loadedGrid, setLoadedGrid] = useState<{ sceneId: string; grid: WalkableGrid } | null>(null);
+    const [wallsEnabled, setWallsEnabled] = useState(true);
+    const [walkPickActive, setWalkPickActive] = useState(false);
+    const [isWalking, setIsWalking] = useState(false);
+    const [walkMessage, setWalkMessage] = useState('');
+    // The map was built for the saved transform, so it no longer fits once the editor moves the scene
+    const walkable = loadedGrid?.sceneId === scene.id && !editorTransform ? loadedGrid.grid : null;
+    useEffect(() => {
+        if (!scene.walkableMap) return;
+        const abort = new AbortController();
+        loadWalkableGrid(scene.walkableMap, abort.signal)
+            .then((grid) => setLoadedGrid({ sceneId: scene.id, grid }))
+            .catch((reason) => { if (!abort.signal.aborted) console.warn('Walkable map unavailable:', reason); });
+        return () => abort.abort();
+    }, [scene]);
     const [calibrationMap, setCalibrationMap] = useState<FloorMapTransform | null>(null);
     const [calibrationBoxHeight, setCalibrationBoxHeight] = useState<number | null>(null);
     const [calibrationActive, setCalibrationActive] = useState(false);
@@ -113,10 +142,29 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
     const viewerScene = useMemo(() => ({
         ...displayedScene,
         routeNavigation: runtimeNavigation,
-        pois: draftPois.length
+        // Visitors only see a marker for the place they searched for
+        pois: !showVenueTools ? (selectedPoi ? [selectedPoi] : []) : draftPois.length
             ? [...(displayedScene.pois ?? []).filter((poi) => poi.coordinateStatus !== 'placeholder'), ...draftPois]
             : displayedScene.pois
-    }), [displayedScene, draftPois, runtimeNavigation]);
+    }), [displayedScene, draftPois, runtimeNavigation, selectedPoi]);
+    const [favouredByScene, setFavouredByScene] = useState<FavouredPaths>(readFavouredPaths);
+    useEffect(() => { saveFavouredPaths(favouredByScene); }, [favouredByScene]);
+    const favouredPaths = favouredByScene[scene.id] ?? noFavouredPaths;
+    const selectedPath = selectedPoi && favouredPathTo(favouredPaths, selectedPoi);
+    const searchablePois = useMemo(() => {
+        const measured = (scene.pois ?? []).filter((poi) => poi.coordinateStatus === 'verified' && poi.viewerPosition);
+        return [...favouredPois(favouredPaths, measured), ...measured];
+    }, [favouredPaths, scene.pois]);
+    /** Scene units per metre; scenes without a walkable map are judged by their eye height. */
+    const unit = walkable?.unitsPerMetre ?? scene.navigation.eyeHeight / 1.6;
+    const toFloor = useCallback((eye: Vec3Tuple): Vec3Tuple =>
+        [eye[0], walkable ? walkable.floorY(eye[0], eye[2]) : eye[1] - scene.navigation.eyeHeight, eye[2]], [scene.navigation.eyeHeight, walkable]);
+    const saveFavouredPath = useCallback((name: string, position: Vec3Tuple, points: Vec3Tuple[]) => {
+        setFavouredByScene((current) => ({
+            ...current,
+            [scene.id]: withFavouredPath(current[scene.id] ?? [], { id: `favoured-${crypto.randomUUID()}`, name, position, points })
+        }));
+    }, [scene.id]);
     const [poiPickMode, setPoiPickMode] = useState(false);
     const [poiPickDistance, setPoiPickDistance] = useState(2);
     const [poiPickPosition, setPoiPickPosition] = useState<Vec3Tuple | null>(null);
@@ -138,6 +186,8 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             setIsEditorOpen(false);
             setSelectedPoi(null);
             setRouteWorldPoints([]);
+            setWalkPickActive(false);
+            setWalkMessage('');
             setCalibrationMap(null);
             setCalibrationBoxHeight(null);
             setCalibrationActive(false);
@@ -152,6 +202,13 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             }
         }
     }, [activeSceneId]);
+
+    // The patch tool opens another room to copy from, then comes back
+    useEffect(() => {
+        const onSelectScene = (event: Event) => handleSelectScene((event as CustomEvent<string>).detail);
+        window.addEventListener(SELECT_SCENE_EVENT, onSelectScene);
+        return () => window.removeEventListener(SELECT_SCENE_EVENT, onSelectScene);
+    }, [handleSelectScene]);
 
     useEffect(() => {
         const onPopState = () => {
@@ -231,7 +288,69 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         setRouteWorldPoints([]);
     }, []);
 
+    const startWalk = useCallback((points: Vec3Tuple[]) => {
+        setIsWalking(true);
+        setRouteWorldPoints(points);
+        window.dispatchEvent(new CustomEvent<WalkEventDetail>(WALK_EVENT, {
+            detail: {
+                points,
+                onEnd: () => {
+                    setIsWalking(false);
+                    setRouteWorldPoints([]);
+                }
+            }
+        }));
+    }, []);
+
+    const walkToPixel = useCallback((x: number, y: number) => {
+        if (!walkable) return;
+        window.dispatchEvent(new CustomEvent<FloorPickEventDetail>(FLOOR_PICK_EVENT, {
+            detail: {
+                x, y,
+                onPick: (point, camera) => {
+                    const route = point && walkable.route(camera, point);
+                    if (!route || route.points.length < 2) {
+                        setWalkMessage('No walkable floor there. Click a point on the floor.');
+                        return;
+                    }
+                    setWalkMessage(`Walking ${route.metres.toFixed(1)} m`);
+                    startWalk(route.points);
+                }
+            }
+        }));
+    }, [startWalk, walkable]);
+
+    /** Gives the recorded path from where the visitor is now, or returns false when the place has none. */
+    const withFavouredRoute = useCallback((destination: VenuePoi, use: (points: Vec3Tuple[]) => void) => {
+        const path = favouredPathTo(favouredPaths, destination);
+        if (!path) return false;
+        window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
+            detail: {
+                onPosition: (position: Vec3Tuple) => use(followFavouredPath(path.points, position, unit,
+                    (from, to) => walkable?.route(from, to)?.points ?? null))
+            }
+        }));
+        return true;
+    }, [favouredPaths, unit, walkable]);
+
     const calculateRoute = useCallback((destination: VenuePoi) => {
+        if (withFavouredRoute(destination, (points) => {
+            setRouteWorldPoints(points);
+            setWalkMessage(`${destination.name}: favoured path, about ${(pathLength(points) / unit).toFixed(1)} m`);
+        })) return;
+        if (walkable && destination.viewerPosition) {
+            const target = destination.viewerPosition;
+            window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
+                detail: {
+                    onPosition: (position: Vec3Tuple) => {
+                        const route = walkable.route(position, target);
+                        setRouteWorldPoints(route?.points ?? []);
+                        setWalkMessage(route ? `${destination.name}: about ${route.metres.toFixed(1)} m` : `No walkable route to ${destination.name}.`);
+                    }
+                }
+            }));
+            return;
+        }
         if (!runtimeNavigation?.enabled || !destination.floorMapPosition) {
             setRouteWorldPoints([]);
             return;
@@ -244,13 +363,15 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 }
             }
         }));
-    }, [runtimeNavigation]);
+    }, [runtimeNavigation, unit, walkable, withFavouredRoute]);
 
     useEffect(() => {
-        if (scene.id !== 'playroom' || routeWorldPoints.length < 2 || !selectedPoi?.floorMapPosition || !runtimeNavigation?.enabled) return;
+        // A favoured path stays as recorded; planning again on the way could cut off part of it
+        if (isWalking || routeWorldPoints.length < 2 || !selectedPoi || selectedPath) return;
+        if (!walkable && (scene.id !== 'playroom' || !selectedPoi.floorMapPosition || !runtimeNavigation?.enabled)) return;
         const timer = window.setInterval(() => calculateRoute(selectedPoi), 800);
         return () => window.clearInterval(timer);
-    }, [calculateRoute, routeWorldPoints.length, runtimeNavigation?.enabled, scene.id, selectedPoi]);
+    }, [calculateRoute, isWalking, routeWorldPoints.length, runtimeNavigation?.enabled, scene.id, selectedPath, selectedPoi, walkable]);
 
     const handleSelectPoi = useCallback((poi: VenuePoi) => {
         setSelectedPoi(poi);
@@ -260,13 +381,34 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             return;
         }
 
+        if (walkable || favouredPathTo(favouredPaths, poi)) {
+            calculateRoute(poi);
+            return;
+        }
         if (scene.id === 'playroom' && poi.floorMapPosition) {
             calculateRoute(poi);
             return;
         }
         if (scene.id === 'playroom') return;
         if (poi.viewpoint && poi.coordinateStatus === 'verified') window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
-    }, [calculateRoute, scene.id]);
+    }, [calculateRoute, favouredPaths, scene.id, walkable]);
+
+    const pathRecorder = (
+        <PathRecorder
+            key={`recorder-${scene.id}`}
+            unit={unit}
+            toFloor={toFloor}
+            onSave={saveFavouredPath}
+            selectedPath={selectedPath?.name ?? null}
+            onDelete={() => {
+                if (!selectedPath) return;
+                setFavouredByScene((current) => ({ ...current, [scene.id]: (current[scene.id] ?? []).filter((path) => path.id !== selectedPath.id) }));
+                setSelectedPoi(null);
+                setWalkMessage('');
+                stopNavigation();
+            }}
+        />
+    );
 
     return (
         <main className="ns-app-root">
@@ -285,6 +427,9 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 poiPickMode={calibrationActive && poiPickMode}
                 poiPickDistance={poiPickDistance}
                 onPoiPick={setPoiPickPosition}
+                walkable={walkable}
+                wallsEnabled={wallsEnabled}
+                onWalkPick={walkPickActive && walkable ? walkToPixel : null}
                 onLoaded={handleLoaded}
                 onError={handleError}
                 onProgress={handleProgress}
@@ -303,7 +448,15 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onSelectScene={handleSelectScene}
             />
 
-            <PoiSearch
+            {!showVenueTools && !isLoading && !error && searchablePois.length > 0 && <PlaceSearch
+                key={`places-${scene.id}`}
+                pois={searchablePois}
+                selectedPoi={selectedPoi}
+                onSelect={handleSelectPoi}
+                onClear={() => { setSelectedPoi(null); setWalkMessage(''); stopNavigation(); }}
+            />}
+
+            {showVenueTools && <PoiSearch
                 key={scene.id}
                 scene={viewerScene}
                 selectedPoi={selectedPoi}
@@ -314,17 +467,17 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                         setPoiOutlineColors((current) => ({ ...current, [selectedPoi.id]: color }));
                 }}
                 onSelect={handleSelectPoi}
-                onClear={() => { setSelectedPoi(null); stopNavigation(); }}
-            />
+                onClear={() => { setSelectedPoi(null); setWalkMessage(''); stopNavigation(); }}
+            />}
 
-            <VenueCalibration key={scene.id} sceneId={scene.id} sceneName={scene.name}
+            {showVenueTools && <VenueCalibration key={`calibration-${scene.id}`} sceneId={scene.id} sceneName={scene.name}
                 onMapChange={updateCalibrationMap} onBoxHeightChange={setCalibrationBoxHeight}
                 onPointsChange={handleCalibrationPointsChange} onActiveChange={(active) => {
                     updateCalibrationActive(active);
                     if (!active) setPoiPickMode(false);
                 }} selectedPoi={selectedPoi} pickMode={poiPickMode} onPickModeChange={setPoiPickMode}
                 pickDistance={poiPickDistance} onPickDistanceChange={setPoiPickDistance}
-                pickedPosition={poiPickPosition} onClearPickedPosition={() => setPoiPickPosition(null)} />
+                pickedPosition={poiPickPosition} onClearPickedPosition={() => setPoiPickPosition(null)} />}
 
             {/* Room Information drawer */}
             <RoomInfoCard
@@ -346,8 +499,32 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             {/* Up/down buttons, available in every scene */}
             {!isLoading && !error && <VerticalControls />}
 
+            {!isLoading && !error && walkable && (
+                <WalkControls
+                    wallsEnabled={wallsEnabled}
+                    onWallsChange={setWallsEnabled}
+                    pickActive={walkPickActive}
+                    onPickChange={(active) => {
+                        if (active && document.pointerLockElement) document.exitPointerLock();
+                        setWalkPickActive(active);
+                        setWalkMessage(active ? 'Click the floor to walk there.' : '');
+                    }}
+                    routeReady={Boolean(selectedPoi) && routeWorldPoints.length > 1 && !isWalking}
+                    onWalkRoute={() => {
+                        // Start from where the visitor is now, not from where they searched
+                        if (!selectedPoi || !withFavouredRoute(selectedPoi, startWalk)) startWalk(routeWorldPoints);
+                    }}
+                    message={walkMessage}
+                    arHref={supportsAr(scene) ? arLink(scene.id, scene.pois?.find((poi) => poi.id === selectedPoi?.id)?.id) : null}
+                >
+                    {pathRecorder}
+                </WalkControls>
+            )}
+
+            {!isLoading && !error && !walkable && <div className="ns-walk-controls">{pathRecorder}</div>}
+
             {/* Subtle "Click to explore" navigation hint */}
-            {!isLoading && !error && !isPointerLocked && (
+            {!isLoading && !error && !isPointerLocked && !walkPickActive && !isWalking && (
                 <div
                     className="ns-explore-prompt"
                     onClick={handleExploreClick}

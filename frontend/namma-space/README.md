@@ -2,9 +2,9 @@
 
 > **Browser-based spatial workbench preview powered by React 19, TypeScript, Vite, and PlayCanvas React.**
 
-Part of the [NammaSpace](../README.md) spatial computing ecosystem. The current default entry is a guided project intake preview; the legacy 3DGS viewer is available from its “Open demo viewer” link or with `?view=demo`. Follow the root [`TODO.md`](../../TODO.md) for implementation status.
+Part of the [NammaSpace](../../README.md) spatial computing ecosystem. The current default entry is a guided project intake preview; the legacy 3DGS viewer is available from its “Open demo viewer” link or with `?view=demo`. Follow the root [`TODO.md`](../../TODO.md) for implementation status.
 
-**Current limitation:** image selection and form values remain in browser memory. The frontend does not yet upload files, persist a project, or start a reconstruction job. Do not treat the preview as a production capture service.
+Projects, photos and videos are saved through the API in [`backend/api`](../../backend/api), which must be running for intake and 3D training. The demo viewer works without it. This is a development setup, not a production capture service.
 
 The demo viewer includes an **Editor Mode** panel for in-memory whole-scene position, rotation, and uniform-scale adjustments. Those changes are not saved; direct wall/opening/object editing requires the future metric wireframe and solid-model workspaces.
 
@@ -58,18 +58,45 @@ Visit [http://localhost:5173](http://localhost:5173) in your browser.
 
 By default, the viewer loads a sample splat asset. To render your own capture:
 
-1. Process your capture using the [Capture Pipeline](../pipeline-capture-splat) or download a `.ply` / `.sog` file (e.g. from [SuperSplat](https://superspl.at)).
-2. Place the file inside the `public/` directory (e.g., `public/my-scene.sog`).
-3. In [`src/App.tsx`](src/App.tsx), update `SPLAT_URL`:
-   ```tsx
-   const SPLAT_URL = '/my-scene.sog';
-   ```
-4. Adjust entity rotation and scale if necessary to orient your capture upright:
-   ```tsx
-   <Entity name="my splat" position={[0, 0, 0]} rotation={[0, 0, 180]}>
-       <GSplat asset={asset} />
-   </Entity>
-   ```
+- **From a video:** follow the [capture guide](../../pipeline/CAPTURE_GUIDE.md). The finished scene appears in the viewer without code changes, at `?view=demo&scene=<name>`.
+- **From the website:** open a saved project, add a video and choose **Make 3D scene**.
+- **From a `.ply` or `.sog` you already have:** put it in `public/scenes/<name>/` and add an entry to [`src/config/sceneConfig.ts`](src/config/sceneConfig.ts).
+
+---
+
+## 💻 AR Navigation on a Laptop
+
+Carry the laptop through the real space, and it leads you to the place you pick. Its camera picture shows where you are, so there is no start point to set and no phone involved.
+
+1. Run `npm run locate` and leave it open. It compares the camera picture with the 3D scene, on this computer only.
+2. Run `npm run dev` and open `http://localhost:5173/?view=ar&scene=<id>`, or choose **AR navigation** in the viewer.
+3. Pick a place, say where the camera points, and start. Keep the screen upright, with walls, doors or seats in the camera's view.
+
+| Camera points | What you see |
+| :--- | :--- |
+| At you (built-in webcam) | The 3D scene ahead of you, moving as you walk, with arrows |
+| Where you walk (USB webcam) | The live camera picture, with arrows on it |
+
+Each scene needs a position map. Build it once after publishing, from the repository root: `.venv/Scripts/python pipeline/locate/build_map.py --scene <id>`. It takes about 4 minutes and needs the training environment.
+
+The position is lost while the camera only sees a blank wall, the ceiling or the floor, and comes back when the room is in view again.
+
+---
+
+## 📱 AR Navigation on a Phone
+
+On a phone in the real space: pick a destination, and arrows on the live camera picture lead there, with turn instructions that update while walking. Open a scene in the viewer and choose **AR navigation**, or go to `?view=ar&scene=<id>`.
+
+1. Run `npm run dev:phone` and open the `https` **Network** address it prints, on a computer on the same Wi-Fi as the phone. The certificate is self-signed, so accept the browser warning on both devices.
+2. Open a scene, choose **AR navigation**, open **Use a phone instead** and scan the QR code. `&at=<place id>` in the link sets the start point, so a printed code works as a start sign.
+3. Stand at the start place, point the circle at the named landmark and tap **Set position**. This ties the phone to the 3D scene. Tap **Fix position** at any listed place to correct it later.
+
+| Phone | Tracking |
+| :--- | :--- |
+| Android, Chrome, ARCore | WebXR: real position and floor tracking |
+| iPhone, other Android phones | Camera, gyroscope and counted steps. The position is an estimate, kept close to the route |
+
+A scene supports AR when it has a `walkableMap` and at least two `verified` places with a `viewerPosition`. Arrows are not hidden behind walls or furniture. The code is in [`src/ar`](src/ar).
 
 ---
 
@@ -78,9 +105,12 @@ By default, the viewer loads a sample splat asset. To render your own capture:
 | Command | Description |
 | :--- | :--- |
 | `npm run dev` | Starts Vite dev server with Hot Module Replacement and Inspector |
+| `npm run locate` | Starts the position finder for AR navigation on a laptop |
+| `npm run dev:phone` | Serves the app over https to phones on the same Wi-Fi (port 5174) |
 | `npm run build` | Builds optimized production bundle into `dist/` |
 | `npm run start` | Previews the production build locally |
 | `npm run typecheck` | Executes TypeScript type validation (`tsc --noEmit`) |
+| `npm test` | Runs the unit tests |
 | `npm run lint` | Runs ESLint |
 | `npm run lint:fix` | Runs ESLint and automatically applies fixes |
 | `npm run fmt` | Checks code formatting with Prettier |
@@ -90,7 +120,6 @@ By default, the viewer loads a sample splat asset. To render your own capture:
 
 ## 🔗 Related Components
 
-- [NammaSpace Root Documentation](../README.md)
-- [Capture & Training Pipeline (`pipeline-capture-splat`)](../pipeline-capture-splat)
-- [Splat Transformation & Compression CLI (`tool-splat-transform`)](../tool-splat-transform)
-- [3DGS Research Library (`research-awesome-3dgs`)](../research-awesome-3dgs)
+- [NammaSpace Root Documentation](../../README.md)
+- [Capture & Training Pipeline (`pipeline`)](../../pipeline)
+- [Splat Transformation & Compression CLI (`tool-splat-transform`)](../../pipeline/tools/tool-splat-transform)
