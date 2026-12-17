@@ -6,26 +6,23 @@ import { loadWalkableGrid } from '../navigation/walkableGrid';
 import type { WalkableGrid } from '../navigation/walkableGrid';
 import type { SceneConfig } from '../types/scene';
 
-import { describeSide, formatMetres } from './arMath';
 import { ArSession } from './ArSession';
-import type { ArStatus, CameraFacing } from './ArSession';
+import type { ArStatus } from './ArSession';
 import type { Surroundings } from './assistant';
-import { CameraLocating } from './cameraLocating';
+import { Directions } from './Directions';
 import { FloorMap } from './FloorMap';
-import { geminiReady } from './geminiAnswer';
 import { PlaceList } from './PlaceList';
 import { arPlaces, supportsAr } from './places';
 import type { ArPlace } from './places';
-import { VoiceAssistant } from './VoiceAssistant';
-
-type Stage = 'setup' | 'starting' | 'guide';
+import { SearchBar } from './SearchBar';
+import { useSpokenDirections } from './spokenDirections';
 
 /**
  * Camera-located AR walkthrough, opened with ?view=ar&scene=<id>.
  *
- * There is nothing to set up: the camera picture is matched against the map of the space by
- * pipeline/locate/server.py on this computer, so the visitor's position is found from what is in
- * front of them. Ask where you want to go in your own words, by voice or by typing.
+ * The live camera picture fills the screen and the route is drawn over it. There is nothing to set
+ * up: the picture is matched against the map of the space by pipeline/locate/server.py, so the
+ * visitor's position comes from what is in front of them. Ask where to go in your own words.
  */
 export default function ArNavigation() {
     const requested = new URLSearchParams(window.location.search).get('scene');
@@ -69,21 +66,12 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
         const id = new URLSearchParams(window.location.search).get('to');
         return places.find(({ poi }) => poi.id === id) ?? null;
     });
-    const [stage, setStage] = useState<Stage>('setup');
+    const [live, setLive] = useState(false);
     const [status, setStatus] = useState<ArStatus | null>(null);
     const [message, setMessage] = useState('');
-    /**
-     * A laptop's built-in camera looks back at the person, so the 3D scene is drawn ahead of them.
-     * A phone is carried with its back camera pointing the way they walk, so its live picture is
-     * shown with the arrows on it. ?facing=me or ?facing=ahead overrides the choice either way.
-     */
-    const facing: CameraFacing = useMemo(() => {
-        const asked = new URLSearchParams(window.location.search).get('facing');
-        if (asked === 'ahead' || asked === 'me') return asked;
-        return window.matchMedia('(pointer: coarse)').matches ? 'ahead' : 'me';
-    }, []);
-    const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+    const [muted, setMuted] = useState(false);
     const [showPlaces, setShowPlaces] = useState(false);
+    const [showMap, setShowMap] = useState(false);
     // A canvas cannot be used again after its session ends, so every run gets a new one
     const [run, setRun] = useState(0);
     const session = useRef<ArSession | null>(null);
@@ -92,30 +80,36 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     // The assistant reads this when a question is asked, so its answer uses the position of that moment
     const latest = useRef<ArStatus | null>(null);
 
+    const guidance = status?.guidance ?? null;
+    const say = useSpokenDirections(target ? guidance : null, muted);
+
     useEffect(() => () => {
         session.current?.destroy();
         session.current = null;
     }, []);
 
-    const stop = (reason = '') => {
+    const stop = useCallback((reason = '') => {
         const ending = session.current;
         session.current = null;
         ending?.destroy();
         latest.current = null;
-        setStage('setup');
+        setLive(false);
         setStatus(null);
         setShowPlaces(false);
         setMessage(reason);
         setRun((count) => count + 1);
-    };
+    }, []);
 
-    // Nothing may be awaited before the camera call: browsers only grant access inside the click
-    const begin = async () => {
+    /**
+     * Opens the camera. The picture fills the screen, so the 3D scene is never shown: `facing` is
+     * always 'ahead', with the route drawn over what the camera sees.
+     */
+    const begin = useCallback(async () => {
+        if (session.current) return;
         setMessage('');
-        setStage('starting');
         let current: ArSession | null = null;
         try {
-            current = new ArSession(canvas.current!, video.current!, grid, scene, facing);
+            current = new ArSession(canvas.current!, video.current!, grid, scene, 'ahead');
             session.current = current;
             current.onStatus = (next) => {
                 latest.current = next;
@@ -125,17 +119,36 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
             if (target) current.goTo(target.poi);
             await current.startLaptop();
             if (session.current !== current) return;
-            setStage('guide');
-            setCameras(await CameraLocating.cameras());
+            setLive(true);
         } catch (reason) {
             if (session.current === current) stop(reason instanceof Error ? reason.message : 'The camera could not be started.');
         }
-    };
+        // `target` is deliberately left out: it is only the place to start from, and changing it
+        // afterwards goes through goTo() rather than opening the camera again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [grid, scene, stop]);
+
+    /*
+     * Straight to the camera, with no screen in between. Where a browser only grants the camera
+     * inside a tap, this throws and the tap-to-start screen below takes over.
+     *
+     * It waits for the first paint so the video element is laid out before the picture arrives,
+     * which also keeps the camera call out of the render pass.
+     */
+    useEffect(() => {
+        const start = window.setTimeout(() => void begin());
+        return () => window.clearTimeout(start);
+    }, [begin]);
 
     const goTo = useCallback((place: ArPlace) => {
         setTarget(place);
         session.current?.goTo(place.poi);
         setShowPlaces(false);
+    }, []);
+
+    const clearTarget = useCallback(() => {
+        setTarget(null);
+        session.current?.goTo(null);
     }, []);
 
     const surroundings = useCallback((): Surroundings => ({
@@ -145,118 +158,84 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
         heading: latest.current?.heading ?? 0
     }), [places, grid]);
 
-    const guidance = status?.guidance;
-    const arrived = guidance?.kind === 'arrived';
     const located = Boolean(status?.position) && !status?.lost;
-
-    let title = 'Finding where you are…';
-    let detail = 'Point the camera at the room. It needs to see walls, seats or doors, not only you.';
-    if (located && !target) {
-        title = 'Where do you want to go?';
-        detail = `Found you in ${scene.name}. Ask for a place, or pick one from the list.`;
-    } else if (located && status?.noRoute) {
-        title = 'No route found';
-        detail = `The map has no walkable way to ${target?.poi.name}.`;
-    } else if (guidance && target) {
-        title = guidance.text;
-        detail = arrived && status?.position
-            ? `${target.poi.name}: ${describeSide(status.position, status.heading, target.position)}`
-            : `${target.poi.name} · ${formatMetres(guidance.metres)} left`;
-    } else if (located && target) {
-        title = 'Finding the route…';
-        detail = target.poi.name;
-    }
+    const searching = live && !located;
 
     return (
         <main className="ns-ar">
-            <video ref={video} className={`ns-ar-video ${facing === 'me' ? 'is-inset' : ''}`} playsInline muted aria-hidden="true" />
+            <video ref={video} className="ns-ar-video" playsInline muted aria-hidden="true" />
             <canvas key={run} ref={canvas} className="ns-ar-canvas" aria-hidden="true" />
 
-            {stage === 'guide' && (
+            {live && (
                 <div className="ns-ar-overlay">
-                    <section className="ns-ar-card ns-ar-top" aria-label="Directions">
-                        {guidance && !arrived && target && (
-                            <svg className="ns-ar-direction" viewBox="0 0 48 48" aria-hidden="true" style={{ rotate: `${guidance.bearing}deg` }}>
-                                <path d="M24 5 39 41 24 33 9 41Z" />
-                            </svg>
-                        )}
-                        <div>
-                            <h2 role="status">{title}</h2>
-                            {detail && <p>{detail}</p>}
-                        </div>
-                    </section>
+                    <SearchBar
+                        surroundings={surroundings}
+                        onGoTo={goTo}
+                        muted={muted}
+                        onMutedChange={setMuted}
+                        speak={say}
+                        onBrowse={() => setShowPlaces(true)}
+                    />
 
-                    {showPlaces ? (
-                        <section className="ns-ar-card ns-ar-sheet">
-                            <PlaceList label="Where do you want to go?" places={places} selectedId={target?.poi.id ?? null} onSelect={goTo} />
-                            <button type="button" className="ns-ar-button is-quiet" onClick={() => setShowPlaces(false)}>Back</button>
-                        </section>
-                    ) : (
-                        <div className="ns-ar-bottom ns-ar-guide">
-                            <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
-                                heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
-                            {located && (
-                                <p className={`ns-ar-tracking ${status?.coasting ? 'is-coasting' : ''}`}>
-                                    {status?.coasting
-                                        ? 'Holding your last position'
-                                        : `Tracking · ${Math.round(status?.fixRate ?? 0)} fixes/s · ${Math.round(status?.latencyMs ?? 0)} ms`}
-                                </p>
-                            )}
-                            <VoiceAssistant surroundings={surroundings} onGoTo={goTo} />
-                            <div className="ns-ar-actions">
-                                <button type="button" className="ns-ar-button is-quiet" onClick={() => stop()}>End</button>
-                                {cameras.length > 1 && (
-                                    <select className="ns-ar-button is-quiet" aria-label="Camera"
-                                        onChange={(event) => session.current?.useCamera(event.target.value).catch((reason: Error) => stop(reason.message))}>
-                                        {cameras.map((camera, index) => (
-                                            <option key={camera.deviceId} value={camera.deviceId}>{camera.label || `Camera ${index + 1}`}</option>
-                                        ))}
-                                    </select>
-                                )}
-                                <button type="button" className="ns-ar-button" onClick={() => setShowPlaces(true)}>Places</button>
-                            </div>
+                    {searching && (
+                        <div className="ns-ar-finding" role="status">
+                            <span className="ns-ar-scan" aria-hidden="true" />
+                            <p>Finding where you are</p>
+                            <small>Point the camera at the room — walls, seats or doors, not the floor.</small>
                         </div>
+                    )}
+
+                    {located && status?.noRoute && target && (
+                        <div className="ns-ar-finding" role="status">
+                            <p>No route to {target.poi.name}</p>
+                            <small>The map has no walkable way there.</small>
+                            <button type="button" className="ns-ar-button is-quiet" onClick={clearTarget}>Pick somewhere else</button>
+                        </div>
+                    )}
+
+                    {located && !target && !showPlaces && (
+                        <div className="ns-ar-prompt" role="status">
+                            <p>Where do you want to go?</p>
+                            <small>Tap the microphone and say a place, or type it.</small>
+                        </div>
+                    )}
+
+                    {showMap && (
+                        <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
+                            heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
+                    )}
+
+                    <div className="ns-ar-tools">
+                        <button type="button" className={`ns-ar-icon-button is-round ${showMap ? 'is-on' : ''}`}
+                            aria-pressed={showMap} onClick={() => setShowMap((on) => !on)} aria-label="Floor map" title="Floor map">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 3 5.5v16L9 19l6 2.5 6-2.5v-16L15 5.5 9 3Zm0 0v16m6-13.5v16" /></svg>
+                        </button>
+                        {located && (
+                            <span className={`ns-ar-signal ${status?.coasting ? 'is-coasting' : ''}`} title="Position fixes a second">
+                                {status?.coasting ? 'holding' : `${Math.round(status?.fixRate ?? 0)}/s`}
+                            </span>
+                        )}
+                    </div>
+
+                    {guidance && target && !status?.noRoute && (
+                        <Directions guidance={guidance} target={target} coasting={Boolean(status?.coasting)} onStop={clearTarget} />
+                    )}
+
+                    {showPlaces && (
+                        <section className="ns-ar-sheet">
+                            <PlaceList label="Where do you want to go?" places={places} selectedId={target?.poi.id ?? null} onSelect={goTo} />
+                            <button type="button" className="ns-ar-button is-quiet" onClick={() => setShowPlaces(false)}>Close</button>
+                        </section>
                     )}
                 </div>
             )}
 
-            {stage !== 'guide' && (
-                <div className="ns-ar-setup">
-                    <header>
-                        <a href={`?view=demo&scene=${encodeURIComponent(scene.id)}`}>← 3D viewer</a>
-                        <h1>Find your way in {scene.name}</h1>
-                        <p>
-                            Point the camera at the room and it works out where you are from what it sees.
-                            There is no start point to set. Then ask for a place in your own words.
-                        </p>
-                    </header>
-
-                    <section className="ns-ar-examples" aria-label="What you can ask">
-                        <h2>Try asking</h2>
-                        <ul>
-                            <li>“Take me to the stage”</li>
-                            <li>“Where is the nearest exit?”</li>
-                            <li>“How far is the control room?”</li>
-                            <li>“What’s around me?”</li>
-                        </ul>
-                        <p>
-                            {geminiReady
-                                ? 'Answered from the map on this computer, with a model for anything unusual.'
-                                : 'Answered from the map on this computer. Nothing you ask leaves it.'}
-                        </p>
-                    </section>
-
-                    <footer>
-                        {message && <p className="ns-ar-error" role="alert">{message}</p>}
-                        <button type="button" className="ns-ar-button" disabled={stage === 'starting'} onClick={begin}>
-                            {stage === 'starting' ? 'Opening the camera…' : 'Start the camera'}
-                        </button>
-                        <p>
-                            The position finder must be running: <code>npm run locate</code> in
-                            {' '}<code>frontend/namma-space</code>. Pictures stay on this computer.
-                        </p>
-                        <p>Look up often and watch for steps and people.</p>
-                    </footer>
+            {!live && (
+                <div className="ns-ar-start">
+                    <h1>Find your way in {scene.name}</h1>
+                    <p>Point the camera at the room and ask where you want to go.</p>
+                    {message && <p className="ns-ar-error" role="alert">{message}</p>}
+                    <button type="button" className="ns-ar-button" onClick={() => void begin()}>Start the camera</button>
                 </div>
             )}
         </main>

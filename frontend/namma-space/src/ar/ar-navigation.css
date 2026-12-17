@@ -1,112 +1,123 @@
-.ns-ar, .ns-ar-overlay, .ns-ar-setup, .ns-ar-notice { position: fixed; inset: 0; }
-.ns-ar { background: var(--ns-bg); }
-.ns-ar-video, .ns-ar-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ns-ar-video { object-fit: cover; }
-/* A camera that looks back shows the person, so it is only a small mirror beside the 3D view */
-.ns-ar-video.is-inset { inset: auto auto 72px 12px; z-index: 1; width: 200px; height: auto; border-radius: var(--ns-radius-md); transform: scaleX(-1); }
+/*
+ * AR walkthrough: the camera picture fills the screen and everything else floats over it.
+ *
+ * Built for a phone held in one hand — controls stay clear of the notch and the home bar, and every
+ * target is at least 44 px. The same layout scales up to a laptop window unchanged.
+ */
+
+.ns-ar, .ns-ar-overlay, .ns-ar-start, .ns-ar-notice { position: fixed; inset: 0; }
+.ns-ar { overflow: hidden; background: #000; color: var(--ns-text-main); font-family: var(--ns-font-family); overscroll-behavior: none; touch-action: manipulation; }
 :where(.ns-ar) :is(h1, h2, p, dl, dd, ul) { margin: 0; padding: 0; }
 
-/* Live view: controls over the camera picture */
-.ns-ar-overlay { pointer-events: none; color: var(--ns-text-main); font-family: var(--ns-font-family); }
-.ns-ar-card, .ns-ar-guide { pointer-events: auto; }
-.ns-ar-card { padding: 16px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); background: rgba(9, 14, 24, .88); }
-.ns-ar-card h2 { font-size: 22px; line-height: 1.25; }
-.ns-ar-card p { margin-top: 4px; color: #d3dbe7; font-size: 15px; line-height: 1.4; }
-.ns-ar-top, .ns-ar-bottom, .ns-ar-sheet { position: absolute; right: 12px; left: 12px; max-width: 520px; margin: 0 auto; }
-.ns-ar-top { top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 16px; }
-.ns-ar-bottom { bottom: max(12px, env(safe-area-inset-bottom)); }
-.ns-ar-sheet { top: max(12px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
-.ns-ar-sheet .ns-ar-places { flex: 1; }
+/* The live picture, and the route drawn over it, both fill the screen */
+.ns-ar-video, .ns-ar-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ns-ar-video { background: #000; object-fit: cover; }
+.ns-ar-canvas { pointer-events: none; }
+
+/*
+ * Controls float over the picture in three rows: search at the top, directions at the bottom, and
+ * whatever needs the middle in between. The overlay passes taps through, so the camera view is never
+ * covered by a dead layer; each control takes them back.
+ */
+.ns-ar-overlay { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); pointer-events: none; }
+.ns-ar-overlay > * { pointer-events: auto; }
+
+/* Panels floating over the camera all share this treatment */
+.ns-ar-search-bar, .ns-ar-search-note, .ns-ar-finding, .ns-ar-prompt, .ns-ar-map, .ns-ar-signal, .ns-ar-icon-button.is-round {
+    background: rgba(9, 14, 24, .86);
+    backdrop-filter: blur(14px);
+}
+
+/* ---- Search bar, at the top ---- */
+.ns-ar-search { display: grid; gap: 6px; justify-self: center; width: min(100%, 520px); }
+.ns-ar-search-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--ns-panel-border-strong); border-radius: 999px; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.ns-ar-search-bar.is-listening { border-color: #ff4d6a; }
+.ns-ar-search-bar input { min-width: 0; flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ns-text-main); font: inherit; font-size: 16px; }
+.ns-ar-search-bar input::placeholder { color: var(--ns-text-muted); }
+.ns-ar-search-bar input:focus { outline: none; }
+/* Safari draws its own clear button over the microphone */
+.ns-ar-search-bar input::-webkit-search-cancel-button { display: none; }
+p.ns-ar-search-note { justify-self: center; max-width: 100%; padding: 6px 14px; border-radius: 999px; color: #d3dbe7; font-size: 13px; line-height: 1.35; text-align: center; }
+p.ns-ar-search-note.is-listening { color: #ff8da1; }
+
+/* ---- Round buttons ---- */
+.ns-ar-icon-button, .ns-ar-mic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ns-text-main); cursor: pointer; }
+.ns-ar-icon-button svg, .ns-ar-mic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ns-ar-icon-button:active, .ns-ar-mic:active { background: rgba(255, 255, 255, .14); }
+.ns-ar-icon-button.is-round { box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+.ns-ar-icon-button.is-on { background: #2f6fe4; }
+.ns-ar-mic.is-listening { background: #ff4d6a; color: #fff; animation: ns-ar-pulse 1.4s ease-out infinite; }
+@keyframes ns-ar-pulse {
+    from { box-shadow: 0 0 0 0 rgba(255, 77, 106, .6); }
+    to { box-shadow: 0 0 0 16px rgba(255, 77, 106, 0); }
+}
+
+/* ---- The middle: finding you, no route, or nowhere to go yet ---- */
+.ns-ar-finding, .ns-ar-prompt { display: grid; gap: 6px; place-self: center; justify-items: center; max-width: 320px; padding: 18px 22px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); text-align: center; }
+.ns-ar-finding p, .ns-ar-prompt p { font-size: 17px; font-weight: 600; }
+.ns-ar-finding small, .ns-ar-prompt small { color: var(--ns-text-muted); font-size: 13px; line-height: 1.4; }
+.ns-ar-finding .ns-ar-button { margin-top: 6px; }
+/* A sweep around a ring, so it reads as still looking rather than stuck */
+.ns-ar-scan { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, .18); border-top-color: var(--ns-accent-hover); border-radius: 50%; animation: ns-ar-spin 900ms linear infinite; }
+@keyframes ns-ar-spin { to { transform: rotate(1turn); } }
+
+/* ---- Floor map and the tools beside it, both in the middle row ---- */
+.ns-ar-map { place-self: end start; grid-row: 2; grid-column: 1; width: min(42vw, 176px); padding: 6px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.ns-ar-tools { display: grid; gap: 8px; place-self: end end; justify-items: end; grid-row: 2; grid-column: 1; }
+.ns-ar-signal { padding: 3px 10px; border-radius: 999px; color: #7ee0a8; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ns-ar-signal.is-coasting { color: #f0c674; }
+
+/* ---- Turn-by-turn directions, at the bottom ---- */
+.ns-ar-directions { justify-self: center; overflow: hidden; width: min(100%, 520px); border-radius: var(--ns-radius-lg); background: rgba(9, 14, 24, .92); backdrop-filter: blur(16px); box-shadow: 0 8px 32px rgba(0, 0, 0, .5); animation: ns-ar-rise 240ms ease-out; }
+@keyframes ns-ar-rise { from { opacity: 0; transform: translateY(14px); } }
+.ns-ar-step { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: #1b4ed8; }
+.ns-ar-directions.is-arrived .ns-ar-step { background: #1b8a4b; }
+.ns-ar-maneuver { flex: none; width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+/* The destination pin reads as a solid shape rather than an outline */
+.ns-ar-directions.is-arrived .ns-ar-maneuver { fill: #fff; stroke: none; }
+.ns-ar-step-text { display: grid; min-width: 0; gap: 2px; }
+.ns-ar-step-distance { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ns-ar-step-say { font-size: 15px; line-height: 1.3; }
+.ns-ar-trip { display: flex; align-items: center; gap: 12px; padding: 10px 18px; }
+.ns-ar-trip-place { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.ns-ar-trip-place strong { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.ns-ar-trip-place span { color: var(--ns-text-muted); font-size: 13px; }
+.ns-ar-stop { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: var(--ns-text-main); font: inherit; font-weight: 600; cursor: pointer; }
+.ns-ar-stop:active { background: rgba(255, 255, 255, .24); }
+
+/* ---- All places ---- */
+.ns-ar-sheet { position: absolute; right: 0; bottom: 0; left: 0; display: flex; max-height: 72vh; flex-direction: column; gap: 12px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-radius: var(--ns-radius-lg) var(--ns-radius-lg) 0 0; background: rgba(9, 14, 24, .97); backdrop-filter: blur(16px); animation: ns-ar-rise 240ms ease-out; }
+.ns-ar-sheet .ns-ar-places { min-height: 0; flex: 1; }
 .ns-ar-sheet .ns-ar-button { flex: none; }
-.ns-ar-direction { flex: none; width: 52px; height: 52px; }
-.ns-ar-direction path { fill: var(--ns-accent-hover); }
-.ns-ar-guide { display: grid; gap: 10px; }
-.ns-ar-map { justify-self: end; max-width: 120px; max-height: 120px; padding: 6px; border-radius: var(--ns-radius-md); background: rgba(9, 14, 24, .8); }
-p.ns-ar-hint { padding: 8px 12px; border-radius: var(--ns-radius-md); background: rgba(9, 14, 24, .8); color: #d3dbe7; font-size: 13px; line-height: 1.4; }
 
-/* The view centre is what the phone points at */
-.ns-ar-reticle { position: absolute; top: 50%; left: 50%; width: 64px; height: 64px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .55); transform: translate(-50%, -50%); }
-.ns-ar-reticle::after { position: absolute; inset: 25px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); content: ''; }
-dl.ns-ar-sighting { display: grid; gap: 8px; padding: 12px 0; }
-.ns-ar-sighting div { display: grid; grid-template-columns: 1fr auto; align-items: center; }
-.ns-ar-sighting dt { grid-column: 1; color: var(--ns-text-muted); font-size: 13px; }
-.ns-ar-sighting dd { grid-column: 1; font-size: 17px; font-weight: 600; }
-.ns-ar-sighting dd:last-child { grid-row: 1 / span 2; grid-column: 2; }
-.ns-ar-sighting button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--ns-accent-hover); font: inherit; font-size: 15px; }
-.ns-ar-sighting button:disabled { opacity: .4; }
-.ns-ar-photo { display: block; width: 100%; height: 110px; margin-bottom: 12px; border-radius: var(--ns-radius-sm); object-fit: cover; }
-
-.ns-ar-actions { display: flex; gap: 8px; }
-.ns-ar-button { display: inline-flex; flex: 1; align-items: center; justify-content: center; min-height: 48px; padding: 8px 14px; border: 1px solid transparent; border-radius: var(--ns-radius-md); background: #2f6fe4; color: #fff; font: 600 15px/1.2 var(--ns-font-family); text-align: center; text-decoration: none; cursor: pointer; }
-.ns-ar-button.is-quiet { flex: 0 1 auto; border-color: var(--ns-panel-border-strong); background: rgba(9, 14, 24, .88); }
+/* ---- Buttons ---- */
+.ns-ar-button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px; border: 1px solid transparent; border-radius: 999px; background: #2f6fe4; color: #fff; font: 600 15px/1.2 var(--ns-font-family); text-align: center; text-decoration: none; cursor: pointer; }
+.ns-ar-button.is-quiet { border-color: var(--ns-panel-border-strong); background: rgba(9, 14, 24, .88); }
 .ns-ar-button:disabled { background: #26334a; color: var(--ns-text-muted); cursor: default; }
 .ns-ar :is(button, a, input):focus-visible { outline: 2px solid var(--ns-accent-hover); outline-offset: 2px; }
 
+/* ---- The searchable list of places ---- */
 .ns-ar-places { display: flex; min-height: 0; flex-direction: column; gap: 8px; }
 .ns-ar-places label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 16px; font-weight: 600; }
 .ns-ar-places label strong { color: var(--ns-accent-hover); font-weight: 600; }
 .ns-ar-places input { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--ns-panel-border-strong); border-radius: var(--ns-radius-sm); background: var(--ns-panel-solid); color: var(--ns-text-main); font: inherit; font-size: 16px; }
-.ns-ar-places ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-sm); list-style: none; }
+.ns-ar-places ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-sm); list-style: none; -webkit-overflow-scrolling: touch; }
 .ns-ar-places li + li { border-top: 1px solid var(--ns-panel-border); }
-.ns-ar-places li button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: var(--ns-text-main); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.ns-ar-places li button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 0; background: transparent; color: var(--ns-text-main); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .ns-ar-places li button[aria-pressed='true'] { background: #1d3f80; }
 .ns-ar-places li button:focus-visible { outline-offset: -2px; }
 .ns-ar-places small { flex: none; color: var(--ns-text-muted); font-size: 13px; }
 .ns-ar-places [aria-pressed='true'] small { color: #d3dbe7; }
 li.ns-ar-empty { padding: 14px 12px; color: var(--ns-text-muted); font-size: 15px; }
 
-/* How well the camera is being followed */
-p.ns-ar-tracking { justify-self: end; padding: 4px 10px; border-radius: var(--ns-radius-sm); background: rgba(9, 14, 24, .8); color: #7ee0a8; font-size: 12px; font-variant-numeric: tabular-nums; }
-p.ns-ar-tracking.is-coasting { color: #f0c674; }
+/* ---- Tap to start, where a browser only grants the camera inside a tap ---- */
+.ns-ar-start, .ns-ar-notice { display: grid; place-content: center; gap: 14px; padding: 24px max(24px, env(safe-area-inset-left)) 24px max(24px, env(safe-area-inset-right)); background: var(--ns-bg); }
+.ns-ar-start { justify-items: center; text-align: center; }
+.ns-ar-notice { justify-items: start; max-width: 440px; margin: 0 auto; }
+.ns-ar-start h1, .ns-ar-notice h1 { font-size: 24px; line-height: 1.25; }
+.ns-ar-start p, .ns-ar-notice p { max-width: 380px; color: var(--ns-text-muted); line-height: 1.5; }
+p.ns-ar-error { color: #ffb4b4; }
 
-/* Ask about the space in your own words */
-.ns-ar-ask { display: grid; gap: 6px; pointer-events: auto; }
-.ns-ar-ask-reply { padding: 12px 14px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); background: rgba(9, 14, 24, .88); }
-p.ns-ar-ask-said { margin: 0 0 4px; color: var(--ns-text-muted); font-size: 13px; font-style: italic; }
-p.ns-ar-ask-answer { margin: 0; color: var(--ns-text-main); font-size: 16px; line-height: 1.4; }
-.ns-ar-ask-bar { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 1px solid var(--ns-panel-border-strong); border-radius: var(--ns-radius-lg); background: rgba(9, 14, 24, .92); }
-.ns-ar-ask-bar.is-listening { border-color: var(--ns-accent-hover); }
-.ns-ar-ask-bar input { min-width: 0; flex: 1; min-height: 44px; border: 0; background: none; color: var(--ns-text-main); font: inherit; font-size: 16px; }
-.ns-ar-ask-bar input::placeholder { color: var(--ns-text-muted); }
-.ns-ar-ask-bar input:focus { outline: none; }
-.ns-ar-mic, .ns-ar-mute { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ns-radius-md); background: transparent; color: var(--ns-text-main); font-size: 17px; cursor: pointer; }
-.ns-ar-mic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.ns-ar-mic.is-listening { background: #c0392b; color: #fff; animation: ns-ar-pulse 1.4s ease-in-out infinite; }
-.ns-ar-mute[aria-pressed='true'] { opacity: .5; }
-p.ns-ar-ask-status { margin: 0; padding: 0 12px; color: var(--ns-text-muted); font-size: 13px; }
-@keyframes ns-ar-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .ns-ar-mic.is-listening { animation: none; } }
-
-/* Before the camera opens */
-.ns-ar-setup { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--ns-bg); }
-.ns-ar-examples { align-content: start; }
-.ns-ar-examples h2 { margin-bottom: 10px; font-size: 16px; font-weight: 600; }
-.ns-ar-examples ul { display: grid; gap: 8px; list-style: none; }
-.ns-ar-examples li { padding: 12px 14px; border: 1px solid var(--ns-panel-border-strong); border-radius: var(--ns-radius-sm); color: #d3dbe7; font-size: 15px; }
-.ns-ar-examples p { margin-top: 10px; color: var(--ns-text-muted); font-size: 13px; line-height: 1.45; }
-.ns-ar-setup footer code { padding: 1px 5px; border-radius: 4px; background: var(--ns-panel-solid); font-size: 13px; }
-.ns-ar-setup header a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ns-accent-hover); font-size: 15px; text-decoration: none; }
-.ns-ar-setup h1 { font-size: 24px; line-height: 1.25; }
-.ns-ar-setup :is(header, footer) p { margin-top: 6px; color: var(--ns-text-muted); font-size: 14px; line-height: 1.45; }
-.ns-ar-setup footer > .ns-ar-button { width: 100%; }
-.ns-ar-setup footer p.ns-ar-error { margin: 0 0 10px; color: #ffb4b4; }
-.ns-ar-facing { display: grid; align-content: start; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.ns-ar-facing legend { margin-bottom: 8px; padding: 0; font-size: 16px; font-weight: 600; }
-.ns-ar-facing label { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--ns-panel-border-strong); border-radius: var(--ns-radius-sm); font-size: 15px; cursor: pointer; }
-.ns-ar-facing label:has(:checked) { border-color: var(--ns-accent-hover); background: #14284d; }
-.ns-ar-facing input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ns-accent-hover); }
-.ns-ar-facing small { display: block; margin-top: 2px; color: var(--ns-text-muted); font-size: 13px; line-height: 1.4; }
-.ns-ar-setup details { margin-top: 10px; color: var(--ns-text-muted); font-size: 14px; }
-.ns-ar-setup summary { min-height: 32px; cursor: pointer; }
-.ns-ar-phone { display: flex; align-items: center; gap: 16px; }
-.ns-ar-phone img { flex: none; width: 168px; height: 168px; border-radius: var(--ns-radius-sm); background: #fff; }
-
-.ns-ar-notice { display: grid; place-content: center; justify-items: start; gap: 14px; max-width: 440px; margin: 0 auto; padding: 24px; }
-.ns-ar-notice :is(h1, p) { margin: 0; }
-.ns-ar-notice h1 { font-size: 24px; }
-.ns-ar-notice p { color: var(--ns-text-muted); line-height: 1.5; }
-
-@media (max-height: 480px) {
-    .ns-ar-setup { grid-template-rows: none; overflow-y: auto; }
-    .ns-ar-setup .ns-ar-places ul { max-height: 160px; }
+@media (prefers-reduced-motion: reduce) {
+    .ns-ar-mic.is-listening, .ns-ar-scan, .ns-ar-directions, .ns-ar-sheet { animation: none; }
 }

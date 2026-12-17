@@ -1,6 +1,6 @@
 import {
-    Application, Asset, Color, CULLFACE_NONE, Entity, FILLMODE_FILL_WINDOW, LAYERID_IMMEDIATE, Mesh, MeshInstance, PRIMITIVE_TRIANGLES, Quat,
-    RESOLUTION_AUTO, StandardMaterial, XRSPACE_LOCALFLOOR, XRTYPE_AR
+    Application, Asset, BLEND_ADDITIVE, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, FILLMODE_FILL_WINDOW, LAYERID_IMMEDIATE, Mesh, MeshInstance,
+    PRIMITIVE_TRIANGLES, Quat, RESOLUTION_AUTO, StandardMaterial, XRSPACE_LOCALFLOOR, XRTYPE_AR
 } from 'playcanvas';
 
 import type { SceneConfig, Vec3Tuple } from '../types/scene';
@@ -9,6 +9,10 @@ import { headingOf, sceneToPhone } from './arMath';
 import type { Alignment } from './arMath';
 
 const DEG = 180 / Math.PI;
+/** Rings that travel outward over the floor at the destination, to catch the eye from across a room. */
+const HALOS = 3;
+const HALO_CYCLE_S = 1.9;
+const HALO_SPREAD_M = 1.5;
 
 export type PhonePose = { position: Vec3Tuple; forward: Vec3Tuple; up: Vec3Tuple };
 
@@ -19,6 +23,15 @@ function flatMaterial(color: string): StandardMaterial {
     material.diffuse = new Color(0, 0, 0);
     material.emissive = new Color().fromString(color);
     material.cull = CULLFACE_NONE;
+    material.update();
+    return material;
+}
+
+/** A material that can be faded. Each thing that fades needs its own, as opacity is set on it. */
+function glowMaterial(color: string, additive = false): StandardMaterial {
+    const material = flatMaterial(color);
+    material.blendType = additive ? BLEND_ADDITIVE : BLEND_NORMAL;
+    material.depthWrite = false;
     material.update();
     return material;
 }
@@ -35,6 +48,11 @@ export class ArScene {
     private readonly chevronMeshes: [Mesh, StandardMaterial][];
     private readonly pin: Entity;
     private readonly ring: Entity;
+    /** The destination beacon: a pin that bobs over rings travelling outward, under a beam of light. */
+    private readonly beacon: Entity;
+    private readonly halos: { entity: Entity; material: StandardMaterial }[] = [];
+    private readonly beam: StandardMaterial;
+    private readonly pinBody: Entity;
     private time = 0;
 
     /** `smooth` edges suit drawings over a picture, but make a 3D scene several times slower to draw. */
@@ -47,7 +65,9 @@ export class ArScene {
         // Entities can only be made once the app exists
         this.camera = new Entity('phone');
         this.root = new Entity('scene');
-        this.pin = new Entity('destination');
+        this.beacon = new Entity('destination');
+        this.pin = new Entity('pin');
+        this.pinBody = new Entity('pin-body');
         this.ring = new Entity('route-end');
         this.camera.addComponent('camera', { clearColor: new Color(0, 0, 0, 0), nearClip: 0.05, farClip: 100, fov: 60 });
         this.app.root.addChild(this.camera);
@@ -70,9 +90,27 @@ export class ArScene {
         dot.addComponent('render', { type: 'sphere', material: white, layers: [LAYERID_IMMEDIATE] });
         dot.setLocalScale(0.13, 0.13, 0.31);
         dot.setLocalPosition(0, 0.38, 0);
-        [point, ball, dot].forEach((part) => this.pin.addChild(part));
+        [point, ball, dot].forEach((part) => this.pinBody.addChild(part));
+        this.pin.addChild(this.pinBody);
         this.ring.addComponent('render', { type: 'torus', material: white, layers: [LAYERID_IMMEDIATE] });
-        this.root.addChild(this.pin);
+
+        // Rings travelling outward over the floor, a beam above them, and the pin bobbing in between
+        for (let i = 0; i < HALOS; i++) {
+            const material = glowMaterial('#ff4d4d');
+            const entity = new Entity(`halo-${i}`);
+            entity.addComponent('render', { type: 'torus', material, layers: [LAYERID_IMMEDIATE] });
+            this.beacon.addChild(entity);
+            this.halos.push({ entity, material });
+        }
+        this.beam = glowMaterial('#ff6a6a', true);
+        const beam = new Entity('beam');
+        beam.addComponent('render', { type: 'cylinder', material: this.beam, layers: [LAYERID_IMMEDIATE] });
+        beam.setLocalScale(0.5, 3, 0.5);
+        beam.setLocalPosition(0, 3, 0);
+        this.beacon.addChild(beam);
+        this.beacon.addChild(this.pin);
+
+        this.root.addChild(this.beacon);
         this.root.addChild(this.ring);
 
         this.app.on('update', (dt: number) => this.frame(dt));
@@ -203,8 +241,33 @@ export class ArScene {
         }
         this.ring.setLocalPosition(end[0], end[1] + 0.03 * size, end[2]);
         this.ring.setLocalScale(0.6 * size, 0.2 * size, 0.6 * size);
-        this.pin.setLocalPosition(...place);
-        this.pin.setLocalScale(size, size, size);
+        this.beacon.setLocalPosition(...place);
+        this.beacon.setLocalScale(size, size, size);
+    }
+
+    /**
+     * Moves the destination beacon: the pin bobs and turns, rings travel outward over the floor and
+     * fade, and the beam above breathes. All of it is driven by the clock, so it reads as alive even
+     * while the visitor stands still.
+     */
+    private animateBeacon() {
+        const bob = Math.sin(this.time * 2.2) * 0.06;
+        this.pinBody.setLocalPosition(0, bob, 0);
+        this.pinBody.setLocalEulerAngles(0, this.time * 60, 0);
+
+        this.halos.forEach(({ entity, material }, i) => {
+            // Each ring is a third of a cycle behind the one before it, so one is always setting out
+            const phase = ((this.time / HALO_CYCLE_S) + i / HALOS) % 1;
+            const spread = 0.25 + phase * HALO_SPREAD_M;
+            // Fades out as it travels, and eases in over the first tenth so it does not pop
+            material.opacity = Math.min(1, phase * 10) * (1 - phase) ** 1.6 * 0.85;
+            material.update();
+            entity.setLocalScale(spread, 0.05 + phase * 0.05, spread);
+            entity.setLocalPosition(0, 0.02, 0);
+        });
+
+        this.beam.opacity = 0.1 + Math.sin(this.time * 2.2) * 0.04;
+        this.beam.update();
     }
 
     hideRoute() {
@@ -214,7 +277,7 @@ export class ArScene {
     private frame(dt: number) {
         this.time += dt;
         const position = this.camera.getPosition(), forward = this.camera.forward, up = this.camera.up;
-        this.pin.setLocalEulerAngles(0, this.time * 60, 0);
+        if (this.root.enabled) this.animateBeacon();
         this.onFrame?.({
             position: [position.x, position.y, position.z],
             forward: [forward.x, forward.y, forward.z],

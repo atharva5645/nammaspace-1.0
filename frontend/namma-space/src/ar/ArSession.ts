@@ -179,7 +179,8 @@ export class ArSession {
         return true;
     }
 
-    goTo(target: VenuePoi) {
+    /** Sets where to walk to, or null to stop guiding and clear the route. */
+    goTo(target: VenuePoi | null) {
         this.target = target;
         this.clearRoute();
     }

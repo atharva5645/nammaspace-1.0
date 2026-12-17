@@ -7,49 +7,48 @@ import type { Answer, Surroundings } from './assistant';
 import { askGemini, geminiReady } from './geminiAnswer';
 import type { ArPlace } from './places';
 
-type VoiceAssistantProps = {
+type SearchBarProps = {
     /** Read fresh on every question, so an answer uses the position the visitor is at now. */
     surroundings: () => Surroundings;
     onGoTo: (place: ArPlace) => void;
+    /** Spoken answers are shared with the turn-by-turn directions, so the toggle lives outside. */
+    muted: boolean;
+    onMutedChange: (muted: boolean) => void;
+    speak: (text: string) => void;
+    onBrowse: () => void;
 };
-
-/** Reads an answer aloud, where the browser can. Cancels whatever it was saying first. */
-function speak(text: string) {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-IN';
-    utterance.rate = 1.05;
-    synth.speak(utterance);
-}
 
 const NOT_UNDERSTOOD = 'I did not catch a place in that. Try “take me to the stage” or “where is the nearest exit”.';
 
 /**
- * Ask about this space in your own words, by voice or by typing. Questions about getting around are
- * answered from the map on this computer; anything else goes to a model only when one is configured.
+ * The search bar over the camera view: ask for a place by voice or by typing.
+ *
+ * Questions about getting around are answered from the map on this device; anything else goes to a
+ * model only when one is configured. An answer that names a place starts the walk to it straight away.
  */
-export function VoiceAssistant({ surroundings, onGoTo }: VoiceAssistantProps) {
+export function SearchBar({ surroundings, onGoTo, muted, onMutedChange, speak, onBrowse }: SearchBarProps) {
     const [query, setQuery] = useState('');
     const [answer, setAnswer] = useState<Answer | null>(null);
     const [thinking, setThinking] = useState(false);
-    const [muted, setMuted] = useState(false);
     const latest = useRef(0);
-
-    useEffect(() => () => window.speechSynthesis?.cancel(), []);
+    const field = useRef<HTMLInputElement>(null);
 
     const respond = useCallback((result: Answer) => {
         setAnswer(result);
-        if (result.place && result.navigate) onGoTo(result.place);
+        if (result.place && result.navigate) {
+            onGoTo(result.place);
+            // The directions take the screen from here, so the question does not need to stay up
+            setQuery(result.place.poi.name);
+        }
         if (!muted) speak(result.text);
-    }, [muted, onGoTo]);
+    }, [muted, onGoTo, speak]);
 
     const ask = useCallback(async (text: string) => {
         const question = text.trim();
         if (!question) return;
         const ticket = ++latest.current;
         setQuery(question);
+        field.current?.blur();
         const local = answerLocally(question, surroundings());
         if (local) {
             respond(local);
@@ -72,6 +71,11 @@ export function VoiceAssistant({ surroundings, onGoTo }: VoiceAssistantProps) {
         onResult: (transcripts) => { void ask(transcripts[0] ?? ''); }
     });
 
+    // Starting to listen is the one thing worth a nudge, so the visitor knows it heard the tap
+    useEffect(() => {
+        if (voice.listening) navigator.vibrate?.(12);
+    }, [voice.listening]);
+
     const toggle = () => {
         if (voice.listening) {
             voice.finish();
@@ -84,25 +88,26 @@ export function VoiceAssistant({ surroundings, onGoTo }: VoiceAssistantProps) {
     };
 
     const status = voice.error || (voice.listening ? 'Listening…' : thinking ? 'Thinking…' : '');
+    // An answer that moved the map is already shown by the directions, so only keep the spoken-only ones
+    const reply = answer && !answer.navigate ? answer.text : '';
 
     return (
-        <section className="ns-ar-ask" aria-label="Ask about this space">
-            {(answer || query) && (
-                <div className="ns-ar-ask-reply">
-                    {query && <p className="ns-ar-ask-said">“{query}”</p>}
-                    {answer && <p className="ns-ar-ask-answer" role="status">{answer.text}</p>}
-                </div>
-            )}
+        <section className="ns-ar-search" aria-label="Ask for a place">
             <form
-                className={`ns-ar-ask-bar ${voice.listening ? 'is-listening' : ''}`}
+                className={`ns-ar-search-bar ${voice.listening ? 'is-listening' : ''}`}
                 onSubmit={(event) => { event.preventDefault(); void ask(query); }}
             >
+                <button type="button" className="ns-ar-icon-button" onClick={onBrowse} aria-label="All places" title="All places">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+                </button>
                 <input
-                    type="text"
+                    ref={field}
+                    type="search"
                     value={query}
-                    placeholder={voice.listening ? 'Listening… say where you want to go' : 'Ask where something is'}
-                    aria-label="Ask where something is"
+                    placeholder={voice.listening ? 'Listening…' : 'Where to?'}
+                    aria-label="Where to?"
                     autoComplete="off"
+                    enterKeyHint="search"
                     onChange={(event) => { voice.stop(); setQuery(event.target.value); }}
                     // Typing here must not also walk the camera through the scene
                     onKeyDown={(event) => event.stopPropagation()}
@@ -122,16 +127,21 @@ export function VoiceAssistant({ surroundings, onGoTo }: VoiceAssistantProps) {
                 )}
                 <button
                     type="button"
-                    className="ns-ar-mute"
+                    className="ns-ar-icon-button"
                     aria-pressed={muted}
-                    onClick={() => { setMuted((on) => !on); window.speechSynthesis?.cancel(); }}
-                    aria-label={muted ? 'Turn spoken answers on' : 'Turn spoken answers off'}
-                    title={muted ? 'Answers are shown only' : 'Answers are read aloud'}
+                    onClick={() => { onMutedChange(!muted); window.speechSynthesis?.cancel(); }}
+                    aria-label={muted ? 'Turn the voice on' : 'Turn the voice off'}
+                    title={muted ? 'Directions are shown only' : 'Directions are read aloud'}
                 >
-                    {muted ? '🔇' : '🔊'}
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 9v6h4l5 4V5L9 9H5Z" />
+                        {muted ? <path d="M17 9l4 6M21 9l-4 6" /> : <path d="M17.5 8.5a5 5 0 0 1 0 7" />}
+                    </svg>
                 </button>
             </form>
-            {status && <p className="ns-ar-ask-status" role="status">{status}</p>}
+            {(status || reply) && (
+                <p className={`ns-ar-search-note ${voice.listening ? 'is-listening' : ''}`} role="status">{status || reply}</p>
+            )}
         </section>
     );
 }
