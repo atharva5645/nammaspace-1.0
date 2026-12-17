@@ -110,6 +110,15 @@ describe('guidance', () => {
         expect(routeProgress(route, [2, 0, 2]).offRoute).toBeCloseTo(2);
     });
 
+    it('is done within a couple of metres of the place, and says so', () => {
+        // The end of this route is [-3, 0, 4], so these stand 1.5 m and 2.5 m short of it
+        expect(at([-1.5, 0, 4], [-1, 0, 0])).toMatchObject({ kind: 'arrived', text: 'You have reached your destination' });
+        expect(at([-0.5, 0, 4], [-1, 0, 0]).kind).not.toBe('arrived');
+        // Arriving is two real metres away, not two numbers: in half-metre units the same spot is 3 m off
+        expect(at([-1.5, 0, 4], [-1, 0, 0], 0.5).kind).not.toBe('arrived');
+        expect(at([-1.5, 0, 4], [-1, 0, 0], 1.5).kind).toBe('arrived');
+    });
+
     it('drops kinks from map noise but keeps real corners', () => {
         const noisy: Vec3Tuple[] = [[0, 0, 0], [0, 0, 2], [0.1, 0, 2], [0.1, 0, 4], [-3, 0, 4]];
         expect(simplifyRoute(noisy, 0.25)).toEqual([[0, 0, 0], [0.1, 0, 4], [-3, 0, 4]]);

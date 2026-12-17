@@ -80,6 +80,8 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     const video = useRef<HTMLVideoElement>(null);
     // The assistant reads this when a question is asked, so its answer uses the position of that moment
     const latest = useRef<ArStatus | null>(null);
+    /** Set when a start was abandoned part-way, so it is tried again on the fresh canvas. */
+    const retry = useRef(false);
     /**
      * The last place the camera was certainly at.
      *
@@ -115,7 +117,16 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
      * always 'ahead', with the route drawn over what the camera sees.
      */
     const begin = useCallback(async () => {
-        if (session.current) return;
+        if (session.current) {
+            // An attempt the browser never answered leaves a session behind. Drop it and come back
+            // on a fresh canvas, or every later tap would be swallowed here and the page look dead.
+            const stale = session.current;
+            session.current = null;
+            stale.destroy();
+            retry.current = true;
+            setRun((count) => count + 1);
+            return;
+        }
         setMessage('');
         let current: ArSession | null = null;
         try {
@@ -140,16 +151,30 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     }, [grid, scene, stop]);
 
     /*
-     * Straight to the camera, with no screen in between. Where a browser only grants the camera
-     * inside a tap, this throws and the tap-to-start screen below takes over.
-     *
-     * It waits for the first paint so the video element is laid out before the picture arrives,
-     * which also keeps the camera call out of the render pass.
+     * Straight to the camera, with no screen in between — but only where the camera is already
+     * allowed. Asked for it unprompted, a browser may neither allow it nor refuse: it leaves the
+     * request unanswered, with no prompt to answer, and the page would sit there looking dead. So
+     * where the answer is not already yes, the tap-to-start screen below is shown instead, and the
+     * camera is asked for inside that tap, where a browser always prompts.
      */
     useEffect(() => {
-        const start = window.setTimeout(() => void begin());
-        return () => window.clearTimeout(start);
+        let dropped = false;
+        const allowed = navigator.permissions
+            ?.query({ name: 'camera' as PermissionName })
+            .then(({ state }) => state === 'granted', () => false) ?? Promise.resolve(false);
+        void allowed.then((yes) => {
+            if (yes && !dropped) void begin();
+        });
+        return () => { dropped = true; };
     }, [begin]);
+
+    // A start that had to drop a half-open session comes back here, once its new canvas is in place
+    useEffect(() => {
+        if (!retry.current) return;
+        retry.current = false;
+        const again = window.setTimeout(() => void begin());
+        return () => window.clearTimeout(again);
+    }, [run, begin]);
 
     const goTo = useCallback((place: ArPlace) => {
         setTarget(place);

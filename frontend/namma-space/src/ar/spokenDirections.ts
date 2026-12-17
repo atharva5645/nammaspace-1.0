@@ -33,7 +33,7 @@ function moment(guidance: Guidance): string {
 
 /** "Turn left" close up, "In 12 m, turn left" further off: how a road navigator would say it. */
 function phrase(guidance: Guidance): string {
-    if (guidance.kind === 'arrived') return 'You have arrived';
+    if (guidance.kind === 'arrived') return 'You have reached your destination';
     if (guidance.kind === 'turn-around') return 'Turn around';
     if (guidance.kind === 'straight') return guidance.text;
     return guidance.metres <= NOW_M ? guidance.text : `In ${formatMetres(guidance.metres)}, ${guidance.text.toLowerCase()}`;

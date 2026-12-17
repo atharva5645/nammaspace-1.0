@@ -14,7 +14,8 @@ import type { Vec3Tuple } from '../types/scene';
 const DEG = 180 / Math.PI;
 
 /** Walking this close to the end of the route counts as arriving. */
-export const ARRIVE_M = 1.2;
+/** Within this of the end, the walk is done: close enough to see the place and reach it. */
+export const ARRIVE_M = 2;
 /** Further than this from the route, a new one is planned. */
 export const OFF_ROUTE_M = 1.2;
 
@@ -181,7 +182,7 @@ export function guide(points: Vec3Tuple[], progress: RouteProgress, position: Ve
     const angle = wrapAngle(Math.atan2(ahead[0] - position[0], ahead[2] - position[2]) - heading) * DEG;
     const bearing = -angle;
     const toEnd = flatDistance(position, points[points.length - 1]) / unitsPerMetre;
-    if (metres < ARRIVE_M && toEnd < ARRIVE_M) return { kind: 'arrived', text: 'You have arrived', bearing, metres };
+    if (metres < ARRIVE_M && toEnd < ARRIVE_M) return { kind: 'arrived', text: 'You have reached your destination', bearing, metres };
     if (Math.abs(angle) > 135) return { kind: 'turn-around', text: 'Turn around', bearing, metres };
     if (Math.abs(angle) > 35) return { kind: side(angle), text: `Turn ${side(angle)}`, bearing, metres };
 

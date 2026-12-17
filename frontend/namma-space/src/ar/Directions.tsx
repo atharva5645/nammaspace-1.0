@@ -51,7 +51,7 @@ export function Directions({ guidance, target, coasting, onStop }: DirectionsPro
                 <div className="ns-ar-trip-place">
                     <strong>{target.poi.name}</strong>
                     <span>
-                        {arrived ? 'You have arrived' : `${formatMetres(guidance.metres)} · about ${minutes} min`}
+                        {arrived ? 'You have reached your destination' : `${formatMetres(guidance.metres)} · about ${minutes} min`}
                         {coasting && ' · holding your last position'}
                     </span>
                 </div>
