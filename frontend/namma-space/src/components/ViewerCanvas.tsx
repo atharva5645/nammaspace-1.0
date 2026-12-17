@@ -418,6 +418,36 @@ function PoiPickProjection({ click, distance, onPick, onProject }: {
     return null;
 }
 
+function PoiProjection({ pois, onProject }: { pois: VenuePoi[]; onProject: (markers: MarkerProjection[]) => void }) {
+    const app = useApp();
+    useEffect(() => {
+        if (!app) return;
+        const world = new Vec3(), screen = new Vec3();
+        const update = () => {
+            const camera = (app.root.findByName('camera') as unknown as { camera?: {
+                entity: { getPosition: () => Vec3; forward: Vec3 };
+                worldToScreen: (point: Vec3, out: Vec3) => Vec3;
+            } } | null)?.camera;
+            const canvas = app.graphicsDevice.canvas;
+            if (!camera || !canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            const cameraPosition = camera.entity.getPosition(), forward = camera.entity.forward;
+            const markers = pois.flatMap((poi) => {
+                if (!poi.viewerPosition) return [];
+                world.set(...poi.viewerPosition);
+                if ((world.x - cameraPosition.x) * forward.x + (world.y - cameraPosition.y) * forward.y + (world.z - cameraPosition.z) * forward.z <= 0) return [];
+                camera.worldToScreen(world, screen);
+                if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y) || screen.x < 0 || screen.y < 0 || screen.x > rect.width || screen.y > rect.height) return [];
+                return [{ id: poi.id, x: screen.x, y: screen.y }];
+            });
+            onProject(markers);
+        };
+        app.on('update', update); update();
+        return () => { app.off('update', update); };
+    }, [app, pois, onProject]);
+    return null;
+}
+
 function CalibrationProjection({ points, onProject }: { points: CalibrationPoint[]; onProject: (markers: MarkerProjection[]) => void }) {
     const app = useApp();
     useEffect(() => {
@@ -524,6 +554,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
     const [pickClick, setPickClick] = useState<{ x: number; y: number } | null>(null);
     const [pickProjection, setPickProjection] = useState<MarkerProjection | null>(null);
     const [calibrationMarkers, setCalibrationMarkers] = useState<MarkerProjection[]>([]);
+    const [markerPositions, setMarkerPositions] = useState<MarkerProjection[]>([]);
     const [pose, setPose] = useState<MinimapPose | null>(null);
     useEffect(() => {
         if (!poiPickMode) {
@@ -605,6 +636,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
 
                 {/* Native GSplat budget and LOD budget mode configuration */}
                 <SplatBudgetConfigurator splatBudget={scene.splatBudget} splatBudgetMode={scene.splatBudgetMode} />
+                <PoiProjection pois={visiblePois} onProject={setMarkerPositions} />
                 <CalibrationProjection points={calibrationPoints} onProject={setCalibrationMarkers} />
                 <PoseTracker onPose={setPose} />
                 {poiPickMode && <PoiPickProjection click={pickClick} distance={poiPickDistance} onPick={onPoiPick} onProject={setPickProjection} />}
