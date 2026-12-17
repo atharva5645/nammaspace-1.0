@@ -1,0 +1,36 @@
+{
+  "id": "sac-auditorium",
+  "name": "New SAC Auditorium",
+  "type": "indoor",
+  "description": "A modern auditorium: rows of tiered blue seats rising toward the control room, a raised wooden stage with five speakers along its edge, exits on both ends and tiered floor navigation.",
+  "version": "1.0.0",
+  "assets": {
+    "fallback": "/scenes/sac-auditorium/scene.sog",
+    "hq": "/scenes/sac-auditorium/scene.sog",
+    "thumbnail": "/images/sac-auditorium-cover.jpg"
+  },
+  "transform": {
+    "position": [0, 0, 0],
+    "rotation": [0, 0, 0],
+    "scale": [1, 1, 1]
+  },
+  "camera": {
+    "position": [-2.85, 0.18, 4.45],
+    "lookAt": [-4.75, -0.55, 6.45],
+    "fov": 65,
+    "clearColor": "#07080b"
+  },
+  "navigation": {
+    "mode": "first-person",
+    "eyeHeight": 1.45,
+    "movementSpeed": 1.4,
+    "fastMovementSpeed": 2.8,
+    "lookSensitivity": 0.12,
+    "pitchRange": [-85, 85],
+    "boundaryMargin": 0.15
+  },
+  "bounds": {
+    "min": [-7.096, -2.6, -5.891],
+    "max": [6.191, 6.0, 8.737]
+  }
+}

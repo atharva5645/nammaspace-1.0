@@ -1,6 +1,76 @@
 import type { SceneConfig } from '../types/scene';
 
 /**
+ * New SAC Auditorium (StarDust reconstruction)
+ *
+ * Pre-aligned and scaled into Y-up world metres from sac-auditorium.spz
+ * (rotationDeg [-88.5229, -1.2516, 0.0161], scale 13.8) with tiered floor
+ * navigation grid and 13 verified POIs.
+ */
+export const sacAuditoriumSceneConfig: SceneConfig = {
+    id: 'sac-auditorium',
+    name: 'New SAC Auditorium',
+    asset: '/scenes/sac-auditorium/scene.sog',
+    navGridUrl: '/scenes/sac-auditorium/sac-auditorium.nav.json',
+    defaultFloorY: -1.412,
+    useLod: false,
+    splatBudget: 1000000,
+    splatBudgetMode: 'limit',
+
+    transform: {
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1]
+    },
+
+    camera: {
+        position: [-2.85, 0.18, 4.45],
+        lookAt: [-4.75, -0.55, 6.45],
+        fov: 65,
+        clearColor: '#07080b'
+    },
+
+    navigation: {
+        mode: 'first-person',
+        eyeHeight: 1.45,
+        movementSpeed: 1.4,
+        fastMovementSpeed: 2.8,
+        lookSensitivity: 0.12,
+        pitchRange: [-85, 85],
+        boundaryMargin: 0.15
+    },
+
+    bounds: {
+        min: [-7.096, -2.6, -5.891],
+        max: [6.191, 6.0, 8.737]
+    },
+
+    waypoints: [
+        {
+            id: 'wp-auditorium-entrance',
+            name: 'Back Aisle Overview',
+            position: [2.05, 0.52, -4.29],
+            description: 'Default auditorium entrance perspective overlooking the tiered seats and stage'
+        },
+        {
+            id: 'wp-auditorium-stage',
+            name: 'Stage View',
+            position: [-2.788, 0.18, 4.061],
+            description: 'Front-of-stage view facing the wooden stage, monitor speakers, and risers'
+        }
+    ],
+
+    metadata: {
+        splatFormat: 'SOG (3 SH bands)',
+        gaussianCount: 323896,
+        coordinateConvention: 'Leveled: Y-up, tiered floor (-2.60 m to -0.83 m)',
+        captureSource: 'StarDust New SAC Auditorium · 23 min 27 s 4K 30 fps phone video',
+        graphicsEngine: 'PlayCanvas 2.x WebGL/WebGPU',
+        fidelity: 'Tiered seating, stage, 13 POIs & obstacle-aware routes'
+    }
+};
+
+/**
  * Supermarket Aisle High-Fidelity Leveled Digital Twin
  *
  * Reconstructed with standard gradient-based 3DGS (15,000 steps)

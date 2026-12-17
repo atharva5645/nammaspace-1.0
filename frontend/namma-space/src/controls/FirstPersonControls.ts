@@ -1,5 +1,7 @@
 import { Script } from 'playcanvas';
 
+import type { NavGrid } from '../navigation/navGrid';
+import { constrainToGrid, floorAt } from '../navigation/navGrid';
 import type { NavigationConfig, SceneBounds, Vec3Tuple } from '../types/scene';
 
 /**
@@ -47,6 +49,8 @@ export class FirstPersonControls extends Script {
     // Script properties passed from React / sceneConfig
     public navigation?: NavigationConfig;
     public bounds?: SceneBounds;
+    public navGrid?: NavGrid | null;
+    public defaultFloorY?: number;
     public initialPosition: Vec3Tuple = [0, 0.2, 1.8];
     public initialRotation: Vec3Tuple = [0, 0, 0];
     public lookAtTarget?: Vec3Tuple;
@@ -91,6 +95,7 @@ export class FirstPersonControls extends Script {
     private velY = 0;
     private velZ = 0;
     private currentY = 0;
+    private eyeOffset = 0;
 
     // Input state
     private isLocked = false;
@@ -322,6 +327,12 @@ export class FirstPersonControls extends Script {
 
         const p = this.entity.getPosition();
         const toY = typeof targetPos[1] === 'number' ? targetPos[1] : this.eyeHeight;
+        if (this.navGrid) {
+            const floorY = floorAt(this.navGrid, targetPos[0], targetPos[2], this.defaultFloorY ?? 0);
+            this.eyeOffset = toY - (floorY + this.eyeHeight);
+        } else {
+            this.eyeOffset = 0;
+        }
         this.transition = {
             t: 0,
             fromPos: [p.x, p.y, p.z],
@@ -469,11 +480,31 @@ export class FirstPersonControls extends Script {
         this.velZ += (targetVelZ - this.velZ) * lerpFactor;
 
         const currentSpeed = Math.hypot(this.velX, this.velY, this.velZ);
-        if (currentSpeed > 0.005) {
+        if (currentSpeed > 0.005 || this.navGrid) {
             const currentPos = this.entity.getPosition();
             let nextX = currentPos.x + this.velX * clampedDt;
             let nextY = (this.currentY || currentPos.y) + this.velY * clampedDt;
             let nextZ = currentPos.z + this.velZ * clampedDt;
+
+            if (this.navGrid) {
+                const [resolvedX, resolvedZ] = constrainToGrid(
+                    this.navGrid,
+                    [currentPos.x, currentPos.z],
+                    [nextX, nextZ],
+                    0.1
+                );
+                if (Math.abs(resolvedX - nextX) > 1e-4) this.velX = 0;
+                if (Math.abs(resolvedZ - nextZ) > 1e-4) this.velZ = 0;
+                nextX = resolvedX;
+                nextZ = resolvedZ;
+
+                if (Math.abs(this.velY) > 0.005) {
+                    this.eyeOffset = Math.max(-0.8, Math.min(2.5, this.eyeOffset + this.velY * clampedDt));
+                }
+                const targetY = floorAt(this.navGrid, nextX, nextZ, this.defaultFloorY ?? 0) + this.eyeHeight + this.eyeOffset;
+                const floorK = 1 - Math.exp(-10 * clampedDt);
+                nextY = (this.currentY || currentPos.y) + (targetY - (this.currentY || currentPos.y)) * floorK;
+            }
 
             // 4. Independent Axis Sliding Collision with Room Boundaries
             if (this.bounds) {
@@ -510,8 +541,14 @@ export class FirstPersonControls extends Script {
                 }
             }
 
-            this.currentY = nextY;
-            this.entity.setPosition(nextX, this.currentY, nextZ);
+            if (
+                Math.abs(nextX - currentPos.x) > 1e-4 ||
+                Math.abs(nextY - currentPos.y) > 1e-4 ||
+                Math.abs(nextZ - currentPos.z) > 1e-4
+            ) {
+                this.currentY = nextY;
+                this.entity.setPosition(nextX, this.currentY, nextZ);
+            }
         }
     }
 

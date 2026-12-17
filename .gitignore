@@ -86,6 +86,8 @@ tools/downloads/
 !docs/assets/images/*.jpg
 !docs/assets/images/*.png
 !docs/assets/images/*.webp
+!frontend/namma-space/public/images/sac-auditorium-cover.jpg
+!frontend/namma-space/public/images/places/sac-auditorium/*.jpg
 
 
 # Intermediate experimental SOG assets

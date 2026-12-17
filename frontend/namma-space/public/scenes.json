@@ -1,5 +1,14 @@
 [
   {
+    "id": "sac-auditorium",
+    "name": "New SAC Auditorium",
+    "type": "indoor",
+    "status": "active",
+    "manifestUrl": "/scenes/sac-auditorium/manifest.json",
+    "thumbnail": "/images/sac-auditorium-cover.jpg",
+    "description": "A modern auditorium with tiered blue seating, raised wooden stage, five speakers, exits, and obstacle-aware tiered floor navigation."
+  },
+  {
     "id": "room-001",
     "name": "Demo Room (Baseline 458p)",
     "type": "indoor",

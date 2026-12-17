@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "note": "Anchors are viewer world coordinates [x, y, z]. Stage objects were anchored by casting the ray through a pixel of the 3D view into the splats; doors, extinguishers and the control room window come from the detector's suggestions or the same ray cast.",
+  "pois": [
+    {
+      "id": "stage",
+      "name": "Stage",
+      "category": "Stage",
+      "icon": "◭",
+      "description": "The raised wooden stage: five speakers along its front edge, wooden risers in the middle and dark curtains on both sides.",
+      "keywords": [
+        "stage",
+        "manch",
+        "platform",
+        "performance",
+        "front",
+        "podium",
+        "backdrop",
+        "curtain",
+        "parda"
+      ],
+      "anchor": [
+        -3.92,
+        -1.22,
+        5.71
+      ],
+      "radius": 2.0,
+      "photo": "images/places/sac-auditorium/stage.jpg"
+    },
+    {
+      "id": "stage-steps",
+      "name": "Stage steps",
+      "category": "Stairs",
+      "icon": "⌇",
+      "description": "Steps from the floor in front of the stage up onto it, next to the side exit door.",
+      "keywords": [
+        "steps",
+        "stairs",
+        "seedhi",
+        "sidhi",
+        "stage entry",
+        "way to stage"
+      ],
+      "anchor": [
+        -0.5,
+        -1.45,
+        5.9
+      ],
+      "radius": 0.6,
+      "photo": "images/places/sac-auditorium/stage-steps.jpg"
+    },
+    {
+      "id": "speakers",
+      "name": "Stage speakers",
+      "category": "Feature",
+      "icon": "◆",
+      "description": "Five stage monitor speakers along the front edge of the stage, with a sound mixer box beside them.",
+      "keywords": [
+        "speaker",
+        "speakers",
+        "sound",
+        "audio",
+        "monitor",
+        "mixer"
+      ],
+      "anchor": [
+        -2.216,
+        -1.03,
+        4.157
+      ],
+      "radius": 0.5,
+      "photo": "images/places/sac-auditorium/speakers.jpg"
+    },
+    {
+      "id": "risers",
+      "name": "Stage risers",
+      "category": "Stage",
+      "icon": "◭",
+      "description": "Two wooden platform boxes standing in the middle of the stage.",
+      "keywords": [
+        "platform",
+        "boxes",
+        "wooden boxes",
+        "riser"
+      ],
+      "anchor": [
+        -4.784,
+        -1.013,
+        6.47
+      ],
+      "radius": 0.8,
+      "photo": "images/places/sac-auditorium/risers.jpg"
+    },
+    {
+      "id": "side-exit",
+      "name": "Side exit door",
+      "category": "Exit",
+      "icon": "⇤",
+      "description": "Wooden exit door at the front left of the hall (facing the stage), beside the stage steps, with a green exit sign above it.",
+      "keywords": [
+        "exit",
+        "door",
+        "darwaza",
+        "way out",
+        "emergency exit",
+        "side door",
+        "bahar"
+      ],
+      "anchor": [
+        1.525,
+        -0.6,
+        5.793
+      ],
+      "radius": 0.6,
+      "photo": "images/places/sac-auditorium/side-exit.jpg"
+    },
+    {
+      "id": "main-entrance",
+      "name": "Main entrance",
+      "category": "Entrance",
+      "icon": "⇥",
+      "description": "Wooden double door at the back of the hall, next to the control room window.",
+      "keywords": [
+        "entrance",
+        "entry",
+        "main door",
+        "door",
+        "darwaza",
+        "gate",
+        "way in",
+        "exit"
+      ],
+      "anchor": [
+        0.273,
+        0.0,
+        -6.091
+      ],
+      "radius": 0.8,
+      "photo": "images/places/sac-auditorium/main-entrance.jpg"
+    },
+    {
+      "id": "back-exit",
+      "name": "Back exit door",
+      "category": "Exit",
+      "icon": "⇤",
+      "description": "Wooden double door in the back left corner of the hall (facing the stage), under a green exit sign.",
+      "keywords": [
+        "exit",
+        "door",
+        "darwaza",
+        "way out",
+        "emergency exit",
+        "back door",
+        "bahar"
+      ],
+      "anchor": [
+        5.656,
+        0.1,
+        -2.466
+      ],
+      "radius": 0.6,
+      "photo": "images/places/sac-auditorium/back-exit.jpg"
+    },
+    {
+      "id": "control-room",
+      "name": "Control room window",
+      "category": "Projector",
+      "icon": "◩",
+      "description": "The window of the sound and projection booth, in the back wall above the last rows.",
+      "keywords": [
+        "control room",
+        "sound booth",
+        "projection room",
+        "av room",
+        "projector",
+        "booth",
+        "window"
+      ],
+      "anchor": [
+        2.796,
+        0.631,
+        -4.272
+      ],
+      "radius": 0.8,
+      "photo": "images/places/sac-auditorium/control-room.jpg"
+    },
+    {
+      "id": "front-row",
+      "name": "Front row",
+      "category": "Seating",
+      "icon": "▤",
+      "description": "The first row of seats, closest to the stage.",
+      "keywords": [
+        "seats",
+        "seat",
+        "kursi",
+        "chairs",
+        "front",
+        "first row",
+        "row a"
+      ],
+      "anchor": [
+        -1.25,
+        -1.1,
+        2.05
+      ],
+      "radius": 1.0,
+      "photo": "images/places/sac-auditorium/front-row.jpg"
+    },
+    {
+      "id": "centre-seats",
+      "name": "Centre seats",
+      "category": "Seating",
+      "icon": "▤",
+      "description": "Middle rows with a straight view of the stage.",
+      "keywords": [
+        "seats",
+        "seat",
+        "kursi",
+        "chairs",
+        "middle",
+        "best view",
+        "centre",
+        "center"
+      ],
+      "anchor": [
+        0.34,
+        -0.85,
+        -0.49
+      ],
+      "radius": 1.0,
+      "photo": "images/places/sac-auditorium/centre-seats.jpg"
+    },
+    {
+      "id": "back-row",
+      "name": "Back row",
+      "category": "Seating",
+      "icon": "▤",
+      "description": "The last and highest row of seats, in front of the control room.",
+      "keywords": [
+        "seats",
+        "seat",
+        "kursi",
+        "chairs",
+        "last row",
+        "back"
+      ],
+      "anchor": [
+        1.83,
+        -0.55,
+        -2.86
+      ],
+      "radius": 1.0,
+      "photo": "images/places/sac-auditorium/back-row.jpg"
+    },
+    {
+      "id": "extinguisher-right",
+      "name": "Fire extinguisher · right wall",
+      "category": "Fire safety",
+      "icon": "▲",
+      "description": "Red fire extinguisher on the right side wall (facing the stage), beside the seat rows.",
+      "keywords": [
+        "fire",
+        "aag",
+        "extinguisher",
+        "safety",
+        "emergency"
+      ],
+      "anchor": [
+        -3.781,
+        -0.936,
+        -2.369
+      ],
+      "radius": 0.35,
+      "photo": "images/places/sac-auditorium/extinguisher-right.jpg"
+    },
+    {
+      "id": "extinguisher-left",
+      "name": "Fire extinguisher · left wall",
+      "category": "Fire safety",
+      "icon": "▲",
+      "description": "Powder fire extinguisher on the left side wall near the front, by the floor light.",
+      "keywords": [
+        "fire",
+        "aag",
+        "extinguisher",
+        "safety",
+        "emergency"
+      ],
+      "anchor": [
+        3.303,
+        -1.115,
+        2.466
+      ],
+      "radius": 0.35,
+      "photo": "images/places/sac-auditorium/extinguisher-left.jpg"
+    }
+  ]
+}

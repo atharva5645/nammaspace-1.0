@@ -72,6 +72,10 @@ export type VenuePoi = {
     coordinateStatus: 'placeholder' | 'draft' | 'verified';
     /** Browser-local draft outline, ordered around this POI; never a verified object bound. */
     draftOutline?: Vec3Tuple[];
+    description?: string;
+    keywords?: string[];
+    photo?: string;
+    radius?: number;
 };
 
 export type NavigationPolygon = {
@@ -117,4 +121,6 @@ export type SceneConfig = {
     metadata: SceneMetadata;
     pois?: VenuePoi[];
     routeNavigation?: RouteNavigationConfig;
+    navGridUrl?: string;
+    defaultFloorY?: number;
 };
