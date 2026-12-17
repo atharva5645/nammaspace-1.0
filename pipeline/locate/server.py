@@ -29,10 +29,15 @@ MAPS = Path(__file__).resolve().parents[2] / "data" / "locator"
 SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # Only pages served from this computer may connect; any website can try to open a local socket
 PAGES = re.compile(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?")
-# With --phone, also the https dev server on the home network, which a phone loads the page from.
-# The socket itself still only listens on this computer: the dev server passes the phone through.
+# With --phone, also the https dev server as a phone reaches it: on the home network, or through a
+# tunnel under the tunnel's own name. The socket itself still only listens on this computer, so the
+# dev server is what passes the phone through; a tunnel, though, puts that server on the open
+# internet, so run --phone only while testing and stop it afterwards.
 PHONE_PAGES = re.compile(
-    r"https://(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d+)?")
+    r"https://("
+    r"10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}"
+    r"|[\w-]+\.trycloudflare\.com|[\w-]+\.ngrok-free\.app|[\w-]+\.loca\.lt|[\w-]+\.free\.pinggy\.net|[\w-]+\.run\.pinggy-free\.link"
+    r")(:\d+)?")
 
 _loaded: dict[str, tuple[float, Locator]] = {}
 
