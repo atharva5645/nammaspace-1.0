@@ -22,7 +22,7 @@ export default defineConfig({
         host: '127.0.0.1',
         port: 4175,
         strictPort: true,
-        allowedHosts: ['.free.pinggy.net', '.run.pinggy-free.link', '.trycloudflare.com', '.ngrok-free.app', '.loca.lt'],
+        allowedHosts: ['.serveousercontent.com', '.lhr.life', '.free.pinggy.net', '.run.pinggy-free.link', '.trycloudflare.com', '.ngrok-free.app'],
         // An https page may not open a plain ws:// socket, so the finder is passed through this server
         proxy: { '/locate': { target: 'ws://127.0.0.1:8765', ws: true, rewrite: (path) => path.replace(/^\/locate/, '/') } }
     },
