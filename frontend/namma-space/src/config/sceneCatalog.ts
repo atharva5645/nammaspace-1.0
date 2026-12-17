@@ -1,4 +1,4 @@
-import { supermarketSceneConfig, playroomSceneConfig, defaultSceneConfig } from './sceneConfig';
+import { sacAuditoriumSceneConfig, supermarketSceneConfig, playroomSceneConfig, defaultSceneConfig } from './sceneConfig';
 import type { SceneConfig } from '../types/scene';
 import { poisBySceneId } from './poiCatalog';
 import { playroomNavigation } from './playroomNavigation';
@@ -8,10 +8,11 @@ const withVenuePois = (scene: SceneConfig): SceneConfig => ({
     pois: poisBySceneId[scene.id] ?? scene.pois ?? []
 });
 
-export const publicDefaultScene: SceneConfig = withVenuePois(supermarketSceneConfig);
+export const publicDefaultScene: SceneConfig = withVenuePois(sacAuditoriumSceneConfig);
 
 export const availableScenes: SceneConfig[] = [
     publicDefaultScene,
+    withVenuePois(supermarketSceneConfig),
     { ...withVenuePois(playroomSceneConfig), routeNavigation: playroomNavigation },
     withVenuePois(defaultSceneConfig)
 ];

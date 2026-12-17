@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { matchPlaces, pickSpokenPlace } from '../search/matchPlaces';
 import { useVoiceInput } from '../search/useVoiceInput';
@@ -10,14 +10,17 @@ type PoiSearchProps = {
     selectedPoi: VenuePoi | null;
     outlineColor: string | null;
     draftMapReady: boolean;
+    routeSummary?: { distance: number; instruction: string } | null;
     onOutlineColorChange: (color: string) => void;
     onSelect: (poi: VenuePoi) => void;
+    onFlyTo?: (poi: VenuePoi) => void;
     onClear: () => void;
 };
 
-export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onOutlineColorChange, onSelect, onClear }: PoiSearchProps) {
+export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, routeSummary, onOutlineColorChange, onSelect, onFlyTo, onClear }: PoiSearchProps) {
     const [query, setQuery] = useState('');
     const [isOpen, setIsOpen] = useState(true);
+    const inputRef = useRef<HTMLInputElement>(null);
     const pois = scene.pois ?? [];
     const matches = useMemo(() => matchPlaces(query, pois), [query, pois]);
     const voice = useVoiceInput({
@@ -30,6 +33,21 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
     });
     const placedCount = pois.filter((poi) => poi.coordinateStatus === 'verified' && poi.viewerPosition && poi.viewpoint).length;
     const draftCount = pois.filter((poi) => poi.coordinateStatus === 'draft').length;
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            const tag = (event.target as HTMLElement)?.tagName;
+            if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+            if (event.key === '/') {
+                event.preventDefault();
+                if (document.pointerLockElement) document.exitPointerLock();
+                setIsOpen(true);
+                window.setTimeout(() => inputRef.current?.focus(), 0);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
 
     return (
         <aside className={`ns-poi-panel ${isOpen ? '' : 'is-collapsed'}`} aria-label="Venue points of interest" onPointerDown={(event) => event.stopPropagation()}>
@@ -53,10 +71,11 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
             <div className="ns-poi-search-row">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>
                 <input
+                    ref={inputRef}
                     id="poi-search"
                     value={query}
                     onChange={(event) => { voice.stop(); setQuery(event.target.value); }}
-                    placeholder={voice.listening ? 'Listening… say a place' : 'Search POIs or categories'}
+                    placeholder={voice.listening ? 'Listening… say a place' : 'Search POIs or categories (/)'}
                     autoComplete="off"
                 />
                 {voice.supported && <VoiceButton listening={voice.listening} onClick={voice.listening ? voice.finish : voice.start} />}
@@ -92,8 +111,20 @@ export function PoiSearch({ scene, selectedPoi, outlineColor, draftMapReady, onO
                         <span>{selectedPoi.category}</span>
                     </div>
                     <button type="button" onClick={onClear} aria-label="Clear selected POI">×</button>
-                    {selectedPoi.photo && <img src={selectedPoi.photo} alt={selectedPoi.name} />}
+                    {selectedPoi.photo && (
+                        <img className="ns-poi-photo" src={selectedPoi.photo} alt={selectedPoi.name} />
+                    )}
                     {selectedPoi.description && <p>{selectedPoi.description}</p>}
+                    {routeSummary && (
+                        <p className="ns-poi-route-info">
+                            <strong>{routeSummary.instruction}</strong> · {routeSummary.distance < 10 ? routeSummary.distance.toFixed(1) : Math.round(routeSummary.distance)} m walk
+                        </p>
+                    )}
+                    {selectedPoi.viewpoint && selectedPoi.coordinateStatus === 'verified' && onFlyTo && (
+                        <button type="button" className="ns-poi-fly-btn" onClick={() => onFlyTo(selectedPoi)}>
+                            Fly to view ↗
+                        </button>
+                    )}
                     {selectedPoi.coordinateStatus === 'draft' && selectedPoi.viewerPosition && (
                         <p>Draft world position: <code>{selectedPoi.viewerPosition.map((value) => value.toFixed(4)).join(', ')}</code>{selectedPoi.draftOutline ? 'The colored dashed outline is saved with this POI as a draft shape. ' : draftMapReady ? 'The colored dashed outline is the current unsaved calibration boundary. Save it to this POI in coordinate calibration. ' : 'No outline is saved yet. Pick three or four corners in coordinate calibration. '}Saved in this browser for {scene.name}. Check its position before publishing it or using it for a route.</p>
                     )}

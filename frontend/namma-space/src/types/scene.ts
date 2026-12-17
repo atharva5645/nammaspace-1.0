@@ -77,6 +77,10 @@ export type VenuePoi = {
     coordinateStatus: 'placeholder' | 'draft' | 'verified';
     /** Browser-local draft outline, ordered around this POI; never a verified object bound. */
     draftOutline?: Vec3Tuple[];
+    description?: string;
+    keywords?: string[];
+    photo?: string;
+    radius?: number;
 };
 
 export type NavigationPolygon = {
@@ -124,4 +128,6 @@ export type SceneConfig = {
     routeNavigation?: RouteNavigationConfig;
     /** walkable.json from pipeline/tools/build_walkable.py; enables collision, click-to-walk and routes. */
     walkableMap?: string;
+    navGridUrl?: string;
+    defaultFloorY?: number;
 };

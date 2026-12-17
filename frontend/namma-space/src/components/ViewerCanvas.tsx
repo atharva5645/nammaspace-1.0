@@ -9,6 +9,7 @@ import { Minimap } from './Minimap';
 import { ScenePatcher } from './ScenePatcher';
 import type { MinimapPose } from './Minimap';
 import type { CalibrationPoint } from './VenueCalibration';
+import type { NavGrid } from '../navigation/navGrid';
 import { floorMapToWorld } from '../navigation/routePlanner';
 import { createRouteProgress, projectPath, projectPoint } from '../navigation/screenPath';
 import type { ScreenPoint, ScreenView } from '../navigation/screenPath';
@@ -289,9 +290,10 @@ function SplatEntity({ scene, onLoaded, onError, onProgress }: SplatEntityProps)
 
 export type ViewerCanvasProps = {
     scene: SceneConfig;
+    navGrid?: NavGrid | null;
     selectedPoiId: string | null;
     selectedOutlineColor: string | null;
-    onSelectPoi: (poi: VenuePoi) => void;
+    onSelectPoi?: (poi: VenuePoi) => void;
     routeWorldPoints: Vec3Tuple[];
     navigationDebug: boolean;
     calibrationMap: FloorMapTransform | null;
@@ -378,7 +380,6 @@ function PoseTracker({ onPose }: { onPose: (pose: MinimapPose) => void }) {
     }, [app, onPose]);
     return null;
 }
-
 function PoiPickProjection({ click, distance, onPick, onProject }: {
     click: { x: number; y: number } | null;
     distance: number;
@@ -414,48 +415,6 @@ function PoiPickProjection({ click, distance, onPick, onProject }: {
         project();
         return () => { app.off('update', project); };
     }, [app, ray, distance, onPick, onProject]);
-    return null;
-}
-
-function PoiProjection({ pois, onProject }: { pois: VenuePoi[]; onProject: (markers: MarkerProjection[]) => void }) {
-    const app = useApp();
-
-    useEffect(() => {
-        if (!app) return;
-        const worldPoint = new Vec3();
-        const screenPoint = new Vec3();
-        const update = () => {
-            const camera = (app.root.findByName('camera') as unknown as {
-                camera?: {
-                    entity: { getPosition: () => Vec3; forward: Vec3 };
-                    worldToScreen: (world: Vec3, screen: Vec3) => Vec3;
-                };
-            } | null)?.camera;
-            const canvas = app.graphicsDevice.canvas;
-            if (!camera || !canvas) return;
-            const rect = canvas.getBoundingClientRect();
-            const markers = pois.flatMap((poi) => {
-                if (poi.coordinateStatus === 'placeholder' || !poi.viewerPosition) return [];
-                worldPoint.set(...poi.viewerPosition);
-                const cameraPosition = camera.entity.getPosition();
-                const forward = camera.entity.forward;
-                const dx = worldPoint.x - cameraPosition.x;
-                const dy = worldPoint.y - cameraPosition.y;
-                const dz = worldPoint.z - cameraPosition.z;
-                if (dx * forward.x + dy * forward.y + dz * forward.z <= 0) return [];
-                camera.worldToScreen(worldPoint, screenPoint);
-                const x = screenPoint.x;
-                const y = screenPoint.y;
-                if (x < -32 || y < -32 || x > rect.width + 32 || y > rect.height + 32) return [];
-                return [{ id: poi.id, x, y }];
-            });
-            onProject(markers);
-        };
-        app.on('update', update);
-        update();
-        return () => { app.off('update', update); };
-    }, [app, pois, onProject]);
-
     return null;
 }
 
@@ -505,10 +464,12 @@ function NavigationProjection({ routeWorldPoints, config, debug, boxHeight, four
         const worldPoint = new Vec3(), screenPoint = new Vec3();
         const routeAhead = createRouteProgress(routeWorldPoints);
         const update = () => {
-            const camera = (app.root.findByName('camera') as unknown as { camera?: {
-                entity: { getPosition: () => Vec3; forward: Vec3 };
-                worldToScreen: (world: Vec3, screen: Vec3) => Vec3;
-            } } | null)?.camera;
+            const camera = (app.root.findByName('camera') as unknown as {
+                camera?: {
+                    entity: { getPosition: () => Vec3; forward: Vec3 };
+                    worldToScreen: (world: Vec3, screen: Vec3) => Vec3;
+                };
+            } | null)?.camera;
             const canvas = app.graphicsDevice.canvas;
             if (!camera || !canvas) return;
             const rect = canvas.getBoundingClientRect();
@@ -557,9 +518,8 @@ function NavigationProjection({ routeWorldPoints, config, debug, boxHeight, four
     return null;
 }
 
-export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId, selectedOutlineColor, onSelectPoi, routeWorldPoints, navigationDebug, calibrationMap, calibrationBoxHeight, calibrationPoints, poiPickMode, poiPickDistance, onPoiPick, walkable, wallsEnabled, onWalkPick, onLoaded, onError, onProgress }) => {
+export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, selectedPoiId, selectedOutlineColor, onSelectPoi, routeWorldPoints, navigationDebug, calibrationMap, calibrationBoxHeight, calibrationPoints, poiPickMode, poiPickDistance, onPoiPick, walkable, wallsEnabled, onWalkPick, onLoaded, onError, onProgress }) => {
     const containerRef = useRef<HTMLDivElement>(null);
-    const [markerPositions, setMarkerPositions] = useState<MarkerProjection[]>([]);
     const [routeProjection, setRouteProjection] = useState<RouteProjection | null>(null);
     const [pickClick, setPickClick] = useState<{ x: number; y: number } | null>(null);
     const [pickProjection, setPickProjection] = useState<MarkerProjection | null>(null);
@@ -633,7 +593,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
     return (
         <div ref={containerRef} className={`ns-viewer-container ${poiPickMode || onWalkPick ? 'ns-poi-pick-mode' : ''}`} role="presentation" onClick={handleViewerClick}>
             <Application
-                deviceTypes={[DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2]}
+                deviceTypes={[DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU]}
                 // Gaussian splats already have analytically smooth alpha edges.
                 // MSAA forces WebGPU to render them into a 4x multisampled target,
                 // which PlayCanvas reports as several times more expensive.
@@ -645,7 +605,6 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
 
                 {/* Native GSplat budget and LOD budget mode configuration */}
                 <SplatBudgetConfigurator splatBudget={scene.splatBudget} splatBudgetMode={scene.splatBudgetMode} />
-                <PoiProjection pois={visiblePois} onProject={setMarkerPositions} />
                 <CalibrationProjection points={calibrationPoints} onProject={setCalibrationMarkers} />
                 <PoseTracker onPose={setPose} />
                 {poiPickMode && <PoiPickProjection click={pickClick} distance={poiPickDistance} onPick={onPoiPick} onProject={setPickProjection} />}
@@ -667,6 +626,8 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
                         bounds={scene.bounds}
                         walkable={walkable}
                         wallsEnabled={wallsEnabled}
+                        navGrid={navGrid}
+                        defaultFloorY={scene.defaultFloorY}
                         initialPosition={scene.camera.position}
                         initialRotation={scene.camera.rotation || [0, 0, 0]}
                         lookAtTarget={scene.camera.lookAt}
@@ -677,8 +638,8 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, selectedPoiId
                 <SplatEntity scene={scene} onLoaded={onLoaded} onError={onError} onProgress={onProgress} />
             </Application>
             {routeProjection && (
-                <svg className="ns-navigation-overlay" width={routeProjection.width} height={routeProjection.height} aria-label="Venue route and draft outlines">
-                    {routeProjection.paths.map((path, index) => <polyline key={`${path.kind}-${index}`} className={`ns-navigation-${path.kind}`}
+                <svg className="ns-navigation-overlay" width={routeProjection.width} height={routeProjection.height} aria-label="Venue calibration outlines">
+                    {routeProjection.paths.filter((path) => path.kind !== 'route').map((path, index) => <polyline key={`${path.kind}-${index}`} className={`ns-navigation-${path.kind}`}
                         style={path.kind === 'map' && selectedOutlineColor ? { stroke: selectedOutlineColor, strokeWidth: 3,
                             strokeDasharray: '8 4', filter: `drop-shadow(0 1px 2px #000) drop-shadow(0 0 4px ${selectedOutlineColor})` } : undefined}
                         points={path.points.map((point) => `${point.x},${point.y}`).join(' ')} />)}

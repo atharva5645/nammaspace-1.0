@@ -21,6 +21,8 @@ import { arLink, supportsAr } from './ar/places';
 import { PlaceSearch } from './search/PlaceSearch';
 import { favouredPathTo, favouredPois, followFavouredPath, pathLength, readFavouredPaths, saveFavouredPaths, withFavouredPath } from './navigation/favouredPaths';
 import type { FavouredPath, FavouredPaths } from './navigation/favouredPaths';
+import { decodeNavGrid } from './navigation/navGrid';
+import type { NavGrid, NavGridJson } from './navigation/navGrid';
 import { planRoute, worldToFloorMap } from './navigation/routePlanner';
 import type { FloorMapTransform, NavigationPolygon, RouteNavigationConfig, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
 
@@ -105,6 +107,8 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             .catch((reason) => { if (!abort.signal.aborted) console.warn('Walkable map unavailable:', reason); });
         return () => abort.abort();
     }, [scene]);
+    const [routeSummary, setRouteSummary] = useState<{ distance: number; instruction: string } | null>(null);
+    const [navGrid, setNavGrid] = useState<NavGrid | null>(null);
     const [calibrationMap, setCalibrationMap] = useState<FloorMapTransform | null>(null);
     const [calibrationBoxHeight, setCalibrationBoxHeight] = useState<number | null>(null);
     const [calibrationActive, setCalibrationActive] = useState(false);
@@ -176,6 +180,26 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             : current?.coordinateStatus === 'placeholder' && draftPois.length ? null : current);
     }, [draftPois]);
 
+    useEffect(() => {
+        if (!scene.navGridUrl) {
+            setNavGrid(null);
+            return;
+        }
+        let cancelled = false;
+        fetch(scene.navGridUrl)
+            .then((res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json() as Promise<NavGridJson>;
+            })
+            .then((json) => {
+                if (!cancelled) setNavGrid(decodeNavGrid(json));
+            })
+            .catch(() => {
+                if (!cancelled) setNavGrid(null);
+            });
+        return () => { cancelled = true; };
+    }, [scene.navGridUrl]);
+
     const handleSelectScene = useCallback((newId: string, updateUrl = true) => {
         if (Object.hasOwn(scenesById, newId) && newId !== activeSceneId) {
             setIsLoading(true);
@@ -188,6 +212,8 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             setRouteWorldPoints([]);
             setWalkPickActive(false);
             setWalkMessage('');
+            setRouteSummary(null);
+            setNavGrid(null);
             setCalibrationMap(null);
             setCalibrationBoxHeight(null);
             setCalibrationActive(false);
@@ -286,6 +312,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
 
     const stopNavigation = useCallback(() => {
         setRouteWorldPoints([]);
+        setRouteSummary(null);
     }, []);
 
     const startWalk = useCallback((points: Vec3Tuple[]) => {
@@ -353,6 +380,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         }
         if (!runtimeNavigation?.enabled || !destination.floorMapPosition) {
             setRouteWorldPoints([]);
+            setRouteSummary(null);
             return;
         }
         window.dispatchEvent(new CustomEvent('nammaspace:camera-position-request', {
@@ -360,6 +388,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onPosition: (position: Vec3Tuple) => {
                     const result = planRoute(runtimeNavigation, position, destination.floorMapPosition!);
                     setRouteWorldPoints(result.plan?.worldPoints ?? []);
+                    setRouteSummary(null);
                 }
             }
         }));
@@ -368,18 +397,18 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
     useEffect(() => {
         // A favoured path stays as recorded; planning again on the way could cut off part of it
         if (isWalking || routeWorldPoints.length < 2 || !selectedPoi || selectedPath) return;
-        if (!walkable && (scene.id !== 'playroom' || !selectedPoi.floorMapPosition || !runtimeNavigation?.enabled)) return;
+        const hasPlayroomRoute = scene.id === 'playroom' && Boolean(selectedPoi.floorMapPosition && runtimeNavigation?.enabled);
+        if (!walkable && !hasPlayroomRoute) return;
         const timer = window.setInterval(() => calculateRoute(selectedPoi), 800);
         return () => window.clearInterval(timer);
     }, [calculateRoute, isWalking, routeWorldPoints.length, runtimeNavigation?.enabled, scene.id, selectedPath, selectedPoi, walkable]);
 
     const handleSelectPoi = useCallback((poi: VenuePoi) => {
         setSelectedPoi(poi);
+        setRouteWorldPoints([]);
+        setRouteSummary(null);
         if (document.pointerLockElement) document.exitPointerLock();
-        if (!poi.viewerPosition) {
-            setRouteWorldPoints([]);
-            return;
-        }
+        if (!poi.viewerPosition) return;
 
         if (walkable || favouredPathTo(favouredPaths, poi)) {
             calculateRoute(poi);
@@ -410,12 +439,19 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         />
     );
 
+    const handleFlyToPoi = useCallback((poi: VenuePoi) => {
+        if (poi.viewpoint && poi.coordinateStatus === 'verified') {
+            window.dispatchEvent(new CustomEvent('nammaspace:reset', { detail: poi.viewpoint }));
+        }
+    }, []);
+
     return (
         <main className="ns-app-root">
             {/* PlayCanvas Spatial Digital Twin Viewer */}
             <ViewerCanvas
                 key={`${activeSceneId}-${retryKey}`}
                 scene={viewerScene}
+                navGrid={navGrid}
                 selectedPoiId={selectedPoi?.id ?? null}
                 selectedOutlineColor={selectedOutlineColor}
                 onSelectPoi={handleSelectPoi}
@@ -457,16 +493,18 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             />}
 
             {showVenueTools && <PoiSearch
-                key={scene.id}
+                key={`poi-${scene.id}`}
                 scene={viewerScene}
                 selectedPoi={selectedPoi}
                 outlineColor={selectedOutlineColor}
                 draftMapReady={Boolean(calibrationMap)}
+                routeSummary={routeSummary}
                 onOutlineColorChange={(color) => {
                     if (selectedPoi && /^#[0-9a-f]{6}$/i.test(color))
                         setPoiOutlineColors((current) => ({ ...current, [selectedPoi.id]: color }));
                 }}
                 onSelect={handleSelectPoi}
+                onFlyTo={handleFlyToPoi}
                 onClear={() => { setSelectedPoi(null); setWalkMessage(''); stopNavigation(); }}
             />}
 
