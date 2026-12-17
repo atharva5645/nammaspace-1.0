@@ -6,6 +6,7 @@ import { loadWalkableGrid } from '../navigation/walkableGrid';
 import type { WalkableGrid } from '../navigation/walkableGrid';
 import type { SceneConfig, Vec3Tuple } from '../types/scene';
 
+import type { Guidance } from './arMath';
 import { ArSession } from './ArSession';
 import type { ArStatus } from './ArSession';
 import type { Surroundings } from './assistant';
@@ -89,9 +90,10 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
      * where it was rather than throwing the visitor back to "finding where you are". The reading in
      * the corner turns amber meanwhile, so a held position is never passed off as a live one.
      */
-    const [fix, setFix] = useState<{ position: Vec3Tuple; heading: number; route: Vec3Tuple[] } | null>(null);
+    const [fix, setFix] = useState<{ position: Vec3Tuple; heading: number; route: Vec3Tuple[]; guidance: Guidance | null } | null>(null);
 
-    const guidance = status?.guidance ?? null;
+    // Held through a lapsed fix, so the directions do not blink out between them
+    const guidance = status?.guidance ?? fix?.guidance ?? null;
     const say = useSpokenDirections(target ? guidance : null, muted);
 
     useEffect(() => () => {
@@ -135,7 +137,9 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
             current.onStatus = (next) => {
                 latest.current = next;
                 setStatus(next);
-                if (next.position && !next.lost) setFix({ position: next.position, heading: next.heading, route: next.route });
+                if (next.position && !next.lost) {
+                    setFix({ position: next.position, heading: next.heading, route: next.route, guidance: next.guidance });
+                }
             };
             current.onEnd = stop;
             if (target) current.goTo(target.poi);

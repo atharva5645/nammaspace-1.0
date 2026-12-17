@@ -6,14 +6,16 @@ import type { Guidance } from './arMath';
 /** Close enough that the turn is the next thing to do, rather than something coming up. */
 const NOW_M = 4;
 
-/** Reads a line aloud, dropping whatever it was saying. */
-export function speak(text: string) {
+/** Reads a line aloud, dropping whatever it was saying. Arriving is said slower and at full volume. */
+export function speak(text: string, announce = false) {
     const synth = window.speechSynthesis;
     if (!synth) return;
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-IN';
-    utterance.rate = 1.05;
+    utterance.rate = announce ? 0.95 : 1.05;
+    utterance.volume = 1;
+    utterance.pitch = 1;
     synth.speak(utterance);
 }
 
@@ -61,8 +63,9 @@ export function useSpokenDirections(guidance: Guidance | null, muted: boolean) {
         if (next === said.current) return;
         said.current = next;
         if (muted) return;
-        speak(phrase(guidance));
-        if (guidance.kind === 'arrived') navigator.vibrate?.([80, 60, 80]);
+        const arrived = guidance.kind === 'arrived';
+        speak(phrase(guidance), arrived);
+        if (arrived) navigator.vibrate?.([120, 80, 120, 80, 200]);
     }, [guidance, muted]);
 
     return useCallback((text: string) => {

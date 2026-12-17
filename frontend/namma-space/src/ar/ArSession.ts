@@ -4,7 +4,8 @@ import type { WalkableGrid } from '../navigation/walkableGrid';
 import type { SceneConfig, Vec3Tuple, VenuePoi } from '../types/scene';
 
 import {
-    alignFromSighting, arrowPoints, guide, OFF_ROUTE_M, phoneHeading, phoneToScene, routeProgress, sceneToPhone, simplifyRoute, walkSteps
+    alignFromSighting, arrowPoints, guide, OFF_ROUTE_M, phoneHeading, phoneToScene, pointAhead, routeProgress, sceneToPhone, simplifyRoute,
+    walkSteps
 } from './arMath';
 import type { Alignment, Guidance } from './arMath';
 import { ArScene } from './ArScene';
@@ -31,6 +32,15 @@ const LOST_MS = 1500;
 const EYE_HEIGHT_M = 1.55;
 const LOOK_DOWN = 0.25;
 const MODEL_FOV = 60;
+/**
+ * How fast the walk is carried along the route while there is no fix to place the camera.
+ *
+ * Near a stage or a plain wall there is little for the camera to recognise and fixes can stop for
+ * seconds at a time. Rather than leaving the visitor stuck where they were last seen, the walk is
+ * assumed to continue along the route at an ordinary indoor walking pace, until a fix corrects it.
+ * It is an assumption, not a measurement: the display says so by staying amber throughout.
+ */
+const CARRY_M_S = 1.1;
 
 export type ArStatus = {
     /** Null until the position is set and a route is found. */
@@ -78,6 +88,8 @@ export class ArSession {
     private statusAt = -Infinity;
     private frameAt = 0;
     private coasting = false;
+    /** Where the walk has been carried to since the last fix, and when it was last moved on. */
+    private carried: { point: Vec3Tuple; heading: number; at: number } | null = null;
     private readonly watchdog: number;
 
     constructor(canvas: HTMLCanvasElement, video: HTMLVideoElement, grid: WalkableGrid, space: SceneConfig, facing: CameraFacing | null) {
@@ -209,12 +221,11 @@ export class ArSession {
         if (this.mode === 'sensors' && this.sensors.rotation) {
             this.scene.setCamera(this.sensorPosition, this.sensors.rotation, this.sensors.fov);
         }
-        if (this.mode === 'laptop' && !this.followLaptop(now)) {
-            this.scene.hideRoute();
-            if (now - this.statusAt > STATUS_MS) this.report(null, true);
-            return;
-        }
-        if (this.mode === 'laptop' && this.view) {
+        // The route and the place stay where they were last drawn rather than vanishing: close to a
+        // plain wall or a stage there is little for the camera to recognise, and a destination that
+        // blinks out every time a fix lapses is worse than one held still.
+        const tracking = this.mode !== 'laptop' || this.followLaptop(now);
+        if (tracking && this.mode === 'laptop' && this.view) {
             // The camera has just moved; `pose` is still where it was in the last frame
             pose = this.view;
             this.pose = pose;
@@ -226,15 +237,33 @@ export class ArSession {
             return;
         }
 
-        const position = phoneToScene(alignment, pose.position);
-        const heading = phoneHeading(pose.forward, pose.up) + alignment.yaw;
+        let position: Vec3Tuple;
+        let heading: number;
+        if (tracking) {
+            position = phoneToScene(alignment, pose.position);
+            heading = phoneHeading(pose.forward, pose.up) + alignment.yaw;
+            this.carried = { point: position, heading, at: now };
+        } else if (this.carried && this.route.length) {
+            // No fix to go on: carry the walk along the route at a walking pace, so the visitor
+            // arrives by walking rather than waiting for the camera to recognise the place again.
+            const walked = ((now - this.carried.at) / 1000) * CARRY_M_S * grid.unitsPerMetre;
+            position = pointAhead(this.route, routeProgress(this.route, this.carried.point), walked);
+            heading = this.carried.heading;
+            this.carried = { point: position, heading, at: now };
+            this.coasting = true;
+        } else {
+            if (now - this.statusAt > STATUS_MS) this.report(null, true);
+            return;
+        }
         const offRoute = this.route.length ? routeProgress(this.route, position).offRoute : Infinity;
         if (!this.arrived && offRoute > OFF_ROUTE_M * grid.unitsPerMetre && now - this.plannedAt > REPLAN_MS) {
             this.plannedAt = now;
-            this.route = simplifyRoute(grid.route(position, place)?.points ?? [], SMOOTH_M * grid.unitsPerMetre);
+            // Standing almost on the place, the router can come back empty; keep the way we had
+            const found = simplifyRoute(grid.route(position, place)?.points ?? [], SMOOTH_M * grid.unitsPerMetre);
+            if (found.length || !this.route.length) this.route = found;
         }
         if (!this.route.length) {
-            this.scene.hideRoute();
+            this.scene.showRoute(alignment, [], place, place);
             if (now - this.statusAt > STATUS_MS) this.report(null, false);
             return;
         }
@@ -249,19 +278,21 @@ export class ArSession {
             ? []
             : arrowPoints(this.route, progress, ARROW_SPACING_M * grid.unitsPerMetre, ARROW_REACH_M * grid.unitsPerMetre)
                 .map(([x, , z]): Vec3Tuple => [x, grid.floorY(x, z), z]);
-        this.scene.showRoute(alignment, arrows, this.route[this.route.length - 1], place);
-        if (now - this.statusAt > STATUS_MS) this.report(this.arrived ?? guidance, false);
+        if (tracking) this.scene.showRoute(alignment, arrows, this.route[this.route.length - 1], place);
+        if (now - this.statusAt > STATUS_MS) this.report(this.arrived ?? guidance, false, position, heading);
     }
 
-    private report(guidance: Guidance | null, lost: boolean) {
+    /** `at` and `facing` are given when the walk is being carried along the route without a fix. */
+    private report(guidance: Guidance | null, lost: boolean, at?: Vec3Tuple, facing?: number) {
         this.statusAt = performance.now();
         const { alignment, pose } = this;
+        const placed = at ?? (alignment && pose && !(lost && this.mode === 'laptop') ? phoneToScene(alignment, pose.position) : null);
         this.onStatus?.({
             guidance,
             lost,
             noRoute: Boolean(alignment && this.target && !lost && !this.route.length),
-            position: alignment && pose && !(lost && this.mode === 'laptop') ? phoneToScene(alignment, pose.position) : null,
-            heading: alignment && pose ? phoneHeading(pose.forward, pose.up) + alignment.yaw : 0,
+            position: placed,
+            heading: facing ?? (alignment && pose ? phoneHeading(pose.forward, pose.up) + alignment.yaw : 0),
             route: this.route,
             coasting: this.coasting,
             fixRate: this.locating.rate,

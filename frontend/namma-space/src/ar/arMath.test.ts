@@ -5,8 +5,8 @@ import type { WalkableMapFile } from '../navigation/walkableGrid';
 import type { SceneConfig, Vec3Tuple } from '../types/scene';
 
 import {
-    alignFromSighting, arrowPoints, describeSide, deviceQuaternion, guide, headingOf, phoneHeading, phoneToScene, routeProgress,
-    sceneToPhone, simplifyRoute, StepDetector, walkSteps, wrapAngle
+    alignFromSighting, arrowPoints, describeSide, deviceQuaternion, flatDistance, guide, headingOf, phoneHeading, phoneToScene, pointAhead,
+    routeProgress, sceneToPhone, simplifyRoute, StepDetector, walkSteps, wrapAngle
 } from './arMath';
 import { arPlaces, landmarksFrom, supportsAr } from './places';
 
@@ -214,4 +214,29 @@ describe.each(arScenes)('%s', (path, scene) => {
             }
         }
     }, 30000);
+});
+
+describe('carrying the walk on without a fix', () => {
+    // 6 m towards +Z, then 4 m towards -X
+    const route: Vec3Tuple[] = [[0, 0, 0], [0, 0, 6], [-4, 0, 6]];
+
+    it('reaches the end at a walking pace, and says so', () => {
+        const pace = 1.1, step = 1 / 60;
+        let at: Vec3Tuple = [0, 0, 0];
+        let said = '';
+        // A fix lapses and the walk is carried along the route, a frame at a time, for 20 seconds
+        for (let i = 0; i < 20 * 60; i++) {
+            at = pointAhead(route, routeProgress(route, at), pace * step);
+            const next = guide(route, routeProgress(route, at), at, headingOf([-1, 0, 0]), 1);
+            if (next.kind === 'arrived') { said = next.text; break; }
+        }
+        expect(said).toBe('You have reached your destination');
+        // 10 m of route, arriving 2 m short, at 1.1 m/s: about 7 seconds of walking, not 20
+        expect(flatDistance(at, route[route.length - 1])).toBeLessThanOrEqual(2);
+    });
+
+    it('does not run past the end of the route', () => {
+        const far = pointAhead(route, routeProgress(route, [0, 0, 0]), 1000);
+        expect(far).toEqual(route[route.length - 1]);
+    });
 });
