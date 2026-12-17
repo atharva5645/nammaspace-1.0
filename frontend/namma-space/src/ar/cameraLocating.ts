@@ -1,18 +1,25 @@
-import type { Vec3Tuple } from '../types/scene';
+import { PoseFilter } from './poseFilter';
+import type { CameraPose } from './poseFilter';
 
 const SERVER = 'ws://127.0.0.1:8765/';
 /** Pictures are sent this wide; the server works at the same width. */
 const PICTURE_WIDTH = 960;
-const MIN_INTERVAL_MS = 80;
+/**
+ * The gap left after an answer before the next picture goes out.
+ *
+ * While the camera is known, pictures go out as fast as the server will answer: following a picture
+ * from the one before is quick, and every answer shortens how far the model has to predict.
+ *
+ * While it is not, they go out more slowly on purpose. Finding the camera from nothing takes the
+ * server about a second on a thread of its own, and burying it under pictures it can only follow,
+ * not search, takes that thread's processor away and makes it slower to find anything at all.
+ */
+const TRACKING_INTERVAL_MS = 16;
+const SEARCHING_INTERVAL_MS = 70;
+/** No answer for this long and the camera counts as not known, for choosing the interval above. */
+const TRACKING_MS = 400;
 
-export type CameraPose = {
-    /** Camera position and directions in scene world space. */
-    position: Vec3Tuple;
-    forward: Vec3Tuple;
-    up: Vec3Tuple;
-    /** Horizontal field of view in degrees. */
-    fov: number;
-};
+export type { CameraPose };
 
 /**
  * Tracking for laptops, which have no motion sensors: pipeline/locate/server.py on the same computer
@@ -24,15 +31,25 @@ export class CameraLocating {
     foundAt = -Infinity;
     /** Called once when the server goes away. */
     onClosed: (() => void) | null = null;
+    /** Carries the fixes forward so there is a pose for every drawn frame. */
+    readonly filter: PoseFilter;
+    /** How long the last answer took, start to finish, in milliseconds. */
+    roundTripMs = 0;
+    /** Fixes a second, averaged over recent answers. */
+    rate = 0;
     private readonly video: HTMLVideoElement;
     private readonly picture = document.createElement('canvas');
     private socket: WebSocket | null = null;
     private stream: MediaStream | null = null;
     private stopped = false;
     private timer = 0;
+    /** When the picture now awaiting an answer was taken, in performance.now() time. */
+    private takenAt = 0;
+    private answeredAt = 0;
 
-    constructor(video: HTMLVideoElement) {
+    constructor(video: HTMLVideoElement, unitsPerMetre = 1) {
         this.video = video;
+        this.filter = new PoseFilter(unitsPerMetre);
     }
 
     async start(sceneId: string): Promise<void> {
@@ -58,11 +75,17 @@ export class CameraLocating {
                     ready = true;
                     resolve();
                 } else {
+                    const now = performance.now();
+                    this.roundTripMs = now - this.takenAt;
+                    if (this.answeredAt) this.rate = this.rate * 0.8 + (1000 / Math.max(1, now - this.answeredAt)) * 0.2;
+                    this.answeredAt = now;
                     if (message.pose) {
                         this.pose = message.pose;
-                        this.foundAt = performance.now();
+                        this.foundAt = now;
+                        // Dated when the picture was taken, not now, so the model corrects the present
+                        this.filter.measure(message.pose, this.takenAt / 1000, now / 1000);
                     }
-                    this.timer = window.setTimeout(() => this.send(), MIN_INTERVAL_MS);
+                    this.timer = window.setTimeout(() => this.send(), this.interval());
                 }
             };
         });
@@ -83,6 +106,10 @@ export class CameraLocating {
         }
         this.stream?.getTracks().forEach((track) => track.stop());
         this.stream = stream;
+        // Another camera sees from somewhere else, so nothing learned about the old one still holds
+        this.filter.reset();
+        this.pose = null;
+        this.foundAt = -Infinity;
         if (this.stopped) {
             this.stop();
             return;
@@ -96,12 +123,17 @@ export class CameraLocating {
         return (await navigator.mediaDevices.enumerateDevices()).filter(({ kind }) => kind === 'videoinput');
     }
 
+    /** How long to wait before the next picture: see the two intervals above. */
+    private interval(): number {
+        return performance.now() - this.foundAt < TRACKING_MS ? TRACKING_INTERVAL_MS : SEARCHING_INTERVAL_MS;
+    }
+
     /** Sends one picture. The next follows when this one is answered, so none pile up. */
     private send() {
         const { video, picture, socket } = this;
         if (this.stopped || socket?.readyState !== WebSocket.OPEN) return;
         const retry = () => {
-            this.timer = window.setTimeout(() => this.send(), MIN_INTERVAL_MS);
+            this.timer = window.setTimeout(() => this.send(), this.interval());
         };
         if (!video.videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
             retry();
@@ -110,6 +142,8 @@ export class CameraLocating {
         picture.width = PICTURE_WIDTH;
         picture.height = Math.round((PICTURE_WIDTH * video.videoHeight) / video.videoWidth);
         picture.getContext('2d')!.drawImage(video, 0, 0, picture.width, picture.height);
+        // The moment this picture shows, which is what its answer will describe
+        this.takenAt = performance.now();
         picture.toBlob((blob) => {
             if (blob && socket.readyState === WebSocket.OPEN) socket.send(blob);
             else if (!this.stopped) retry();

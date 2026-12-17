@@ -27,8 +27,6 @@ const REPLAN_MS = 2000;
 const SMOOTH_M = 0.25;
 const STATUS_MS = 150;
 const LOST_MS = 1500;
-/** Without a position for this long, a laptop has lost its place. */
-const LAPTOP_LOST_MS = 3000;
 /** The 3D view of a laptop: eye height, and how far down it looks so that the arrows are in view. */
 const EYE_HEIGHT_M = 1.55;
 const LOOK_DOWN = 0.25;
@@ -43,6 +41,11 @@ export type ArStatus = {
     position: Vec3Tuple | null;
     heading: number;
     route: Vec3Tuple[];
+    /** True while the view is being carried forward with no recent fix to correct it. */
+    coasting: boolean;
+    /** Fixes a second from the position finder, and how long the last one took. */
+    fixRate: number;
+    latencyMs: number;
 };
 
 export async function detectSupport(): Promise<ArSupport> {
@@ -64,7 +67,6 @@ export class ArSession {
     private readonly locating: CameraLocating;
     private readonly facing: CameraFacing | null;
     private view: { position: Vec3Tuple; forward: Vec3Tuple; up: Vec3Tuple } | null = null;
-    private viewAt = 0;
     private mode: TrackingMode | null = null;
     private pose: PhonePose | null = null;
     private sensorPosition: Vec3Tuple = [0, PHONE_HEIGHT_M, 0];
@@ -75,6 +77,7 @@ export class ArSession {
     private plannedAt = -Infinity;
     private statusAt = -Infinity;
     private frameAt = 0;
+    private coasting = false;
     private readonly watchdog: number;
 
     constructor(canvas: HTMLCanvasElement, video: HTMLVideoElement, grid: WalkableGrid, space: SceneConfig, facing: CameraFacing | null) {
@@ -85,7 +88,7 @@ export class ArSession {
         this.scene.onFrame = (pose) => this.frame(pose);
         this.scene.onXrEnd = () => this.onEnd?.();
         this.sensors = new SensorTracking(video, (count) => this.step(count));
-        this.locating = new CameraLocating(video);
+        this.locating = new CameraLocating(video, grid.unitsPerMetre);
         this.locating.onClosed = () => this.onEnd?.('The position finder stopped. Run "npm run locate" again, then start over.');
         // Tracked AR sends no frames at all while it is lost
         this.watchdog = window.setInterval(() => {
@@ -127,15 +130,22 @@ export class ArSession {
         return this.locating.openCamera(deviceId);
     }
 
-    /** Moves the view smoothly to the last position found. False while there is none. */
+    /**
+     * Puts the view where the camera is right now. False while the camera is not known.
+     *
+     * Every drawn frame asks the model, not the position finder, so the view moves at the rate the
+     * screen draws rather than the rate answers come back, and a missed answer changes nothing.
+     */
     private followLaptop(now: number): boolean {
-        const { pose, foundAt, fov } = this.locating;
-        if (!pose || now - foundAt > LAPTOP_LOST_MS) {
+        const filtered = this.locating.filter.sample(now / 1000);
+        if (!filtered) {
             this.view = null;
+            this.coasting = false;
             return false;
         }
+        this.coasting = filtered.coasting;
         const { unitsPerMetre } = this.grid;
-        let [position, forward, up] = [pose.position, pose.forward, pose.up];
+        let [position, forward, up] = [filtered.pose.position, filtered.pose.forward, filtered.pose.up];
         if (this.facing === 'me') {
             // The camera looks back, so the person walks the opposite way
             const heading = phoneHeading(forward, up) + Math.PI;
@@ -144,18 +154,8 @@ export class ArSession {
             position = [position[0], this.grid.floorY(position[0], position[2]) + EYE_HEIGHT_M * unitsPerMetre, position[2]];
         }
         position = [position[0] / unitsPerMetre, position[1] / unitsPerMetre, position[2] / unitsPerMetre];
-        const { view } = this;
-        const share = view ? 1 - Math.exp(-(now - this.viewAt) / (this.facing === 'me' ? 250 : 60)) : 1;
-        const ease = (from: Vec3Tuple, to: Vec3Tuple): Vec3Tuple => [
-            from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share, from[2] + (to[2] - from[2]) * share
-        ];
-        // Turning half around passes through zero, where a direction is undefined; jump instead
-        const opposite = view && view.forward[0] * forward[0] + view.forward[1] * forward[1] + view.forward[2] * forward[2] < -0.5;
-        this.view = view && !opposite
-            ? { position: ease(view.position, position), forward: ease(view.forward, forward), up: ease(view.up, up) }
-            : { position, forward, up };
-        this.viewAt = now;
-        this.scene.lookAlong(this.view.position, this.view.forward, this.view.up, this.facing === 'me' ? MODEL_FOV : fov);
+        this.view = { position, forward, up };
+        this.scene.lookAlong(position, forward, up, this.facing === 'me' ? MODEL_FOV : this.locating.fov);
         return true;
     }
 
@@ -261,7 +261,10 @@ export class ArSession {
             noRoute: Boolean(alignment && this.target && !lost && !this.route.length),
             position: alignment && pose && !(lost && this.mode === 'laptop') ? phoneToScene(alignment, pose.position) : null,
             heading: alignment && pose ? phoneHeading(pose.forward, pose.up) + alignment.yaw : 0,
-            route: this.route
+            route: this.route,
+            coasting: this.coasting,
+            fixRate: this.locating.rate,
+            latencyMs: this.locating.roundTripMs
         });
     }
 

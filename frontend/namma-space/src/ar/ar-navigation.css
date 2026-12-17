@@ -55,6 +55,10 @@ dl.ns-ar-sighting { display: grid; gap: 8px; padding: 12px 0; }
 .ns-ar-places [aria-pressed='true'] small { color: #d3dbe7; }
 li.ns-ar-empty { padding: 14px 12px; color: var(--ns-text-muted); font-size: 15px; }
 
+/* How well the camera is being followed */
+p.ns-ar-tracking { justify-self: end; padding: 4px 10px; border-radius: var(--ns-radius-sm); background: rgba(9, 14, 24, .8); color: #7ee0a8; font-size: 12px; font-variant-numeric: tabular-nums; }
+p.ns-ar-tracking.is-coasting { color: #f0c674; }
+
 /* Ask about the space in your own words */
 .ns-ar-ask { display: grid; gap: 6px; pointer-events: auto; }
 .ns-ar-ask-reply { padding: 12px 14px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); background: rgba(9, 14, 24, .88); }

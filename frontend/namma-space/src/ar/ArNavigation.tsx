@@ -188,6 +188,13 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                         <div className="ns-ar-bottom ns-ar-guide">
                             <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
                                 heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
+                            {located && (
+                                <p className={`ns-ar-tracking ${status?.coasting ? 'is-coasting' : ''}`}>
+                                    {status?.coasting
+                                        ? 'Holding your last position'
+                                        : `Tracking · ${Math.round(status?.fixRate ?? 0)} fixes/s · ${Math.round(status?.latencyMs ?? 0)} ms`}
+                                </p>
+                            )}
                             <VoiceAssistant surroundings={surroundings} onGoTo={goTo} />
                             <div className="ns-ar-actions">
                                 <button type="button" className="ns-ar-button is-quiet" onClick={() => stop()}>End</button>
