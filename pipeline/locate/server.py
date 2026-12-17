@@ -2,6 +2,11 @@
 
   .venv/Scripts/python pipeline/locate/server.py        (or: npm run locate, in frontend/namma-space)
 
+A page hosted away from this computer, such as the one on Render, reaches the finder through a
+tunnel to this port; name that page with --page so its pictures are accepted:
+
+  .venv/Scripts/python pipeline/locate/server.py --page https://your-site.onrender.com
+
 The browser opens ws://127.0.0.1:8765/?scene=<id> and sends JPEG pictures. Each one is answered with
 the camera pose in the viewer's world space, or with {"pose": null} while it is unknown. Pictures stay
 on this computer and are not stored. Maps come from build_map.py.
@@ -36,8 +41,11 @@ PAGES = re.compile(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?")
 PHONE_PAGES = re.compile(
     r"https://("
     r"10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}"
-    r"|[\w-]+\.trycloudflare\.com|[\w-]+\.ngrok-free\.app|[\w-]+\.loca\.lt|[\w-]+\.free\.pinggy\.net|[\w-]+\.run\.pinggy-free\.link"
+    r"|[\w-]+\.trycloudflare\.com|[\w-]+\.ngrok-free\.app|[\w-]+\.loca\.lt|[\w-]+\.free\.pinggy\.net|[\w-]+\.run\.pinggy-free\.link|[\w-]+\.lhr\.life|[\w-]+\.serveousercontent\.com"
     r")(:\d+)?")
+
+# How often the running count of located pictures is printed
+REPORT_S = 3.0
 
 _loaded: dict[str, tuple[float, Locator]] = {}
 
@@ -57,9 +65,23 @@ def open_map(scene: str) -> Locator | None:
     return mine
 
 
-def answer(tracker: Tracker, data: bytes) -> dict:
+def answer(tracker: Tracker, data: bytes, seen: dict) -> dict:
     picture = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
     pose = tracker.locate(picture, time.monotonic()) if picture is not None else None
+
+    # A visitor who is stuck on "finding where you are" needs to know whether the pictures are
+    # arriving at all and whether any of them nearly matched, so say so every few seconds.
+    seen["pictures"] += 1
+    if pose is not None:
+        seen["found"] += 1
+        seen["best"] = max(seen["best"], pose.inliers)
+    now = time.monotonic()
+    if now - seen["said"] >= REPORT_S:
+        rate = seen["pictures"] / max(1e-6, now - seen["said"])
+        where = "" if pose is None else f", last at {[round(float(v), 2) for v in pose.position]}"
+        print(f"{seen['found']}/{seen['pictures']} pictures located ({rate:.0f}/s), best {seen['best']} points{where}", flush=True)
+        seen.update(pictures=0, found=0, best=0, said=now)
+
     if pose is None:
         return {"pose": None}
     return {"pose": {
@@ -74,16 +96,21 @@ async def client(socket: ServerConnection) -> None:
     if locator is None:
         return
     tracker = Tracker(locator)
+    seen = {"pictures": 0, "found": 0, "best": 0, "said": time.monotonic()}
+    print(f"a visitor opened {scene}", flush=True)
     try:
         async for message in socket:
             if isinstance(message, bytes):
-                await socket.send(json.dumps(await asyncio.to_thread(answer, tracker, message)))
+                await socket.send(json.dumps(await asyncio.to_thread(answer, tracker, message, seen)))
     finally:
         tracker.close()
 
 
-async def main(port: int, phone: bool) -> None:
-    pages = [PAGES, PHONE_PAGES] if phone else [PAGES]
+async def main(port: int, phone: bool, hosted: list[str]) -> None:
+    pages: list = [PAGES]
+    if phone:
+        pages.append(PHONE_PAGES)
+    pages += [page.rstrip("/") for page in hosted]
     async with serve(client, "127.0.0.1", port, origins=pages, max_size=2_000_000, compression=None):
         maps = sorted(path.stem for path in MAPS.glob("*.npz"))
         print(f"Position finder ready on port {port}. Scenes with a map: {', '.join(maps) or 'none yet, see build_map.py'}", flush=True)
@@ -95,9 +122,12 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--phone", action="store_true",
                         help="also accept the https dev server on the home network, for testing on a phone")
+    parser.add_argument("--page", action="append", default=[], metavar="ORIGIN",
+                        help="also accept this page, named in full, e.g. https://example.onrender.com; "
+                             "for a hosted page that reaches this finder through a tunnel. Repeatable.")
     args = parser.parse_args()
     cv2.setNumThreads(4)
     try:
-        asyncio.run(main(args.port, args.phone))
+        asyncio.run(main(args.port, args.phone, args.page))
     except KeyboardInterrupt:
         pass

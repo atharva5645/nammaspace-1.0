@@ -9,7 +9,7 @@ import {
 import type { Alignment, Guidance } from './arMath';
 import { ArScene } from './ArScene';
 import type { PhonePose } from './ArScene';
-import { CameraLocating } from './cameraLocating';
+import { CameraLocating, OFFLINE } from './cameraLocating';
 import { SensorTracking } from './sensorTracking';
 
 /** 'world': tracked AR. 'sensors': camera, gyroscope and step counting. 'laptop': position from the webcam picture. */
@@ -89,7 +89,7 @@ export class ArSession {
         this.scene.onXrEnd = () => this.onEnd?.();
         this.sensors = new SensorTracking(video, (count) => this.step(count));
         this.locating = new CameraLocating(video, grid.unitsPerMetre, facing === 'ahead');
-        this.locating.onClosed = () => this.onEnd?.('The position finder stopped. Run "npm run locate" again, then start over.');
+        this.locating.onClosed = () => this.onEnd?.(`The position finder stopped. ${OFFLINE}`);
         // Tracked AR sends no frames at all while it is lost
         this.watchdog = window.setInterval(() => {
             if (this.mode && performance.now() - this.frameAt > LOST_MS) this.report(null, true);

@@ -5,13 +5,26 @@ import type { CameraPose } from './poseFilter';
  * Where the position finder is reached.
  *
  * On this computer the page talks to it directly. On a phone the page is served over https, which
- * may not open a plain ws:// socket, so it goes through the dev server instead (see
+ * may not open a plain ws:// socket, so it goes through the server the page came from (see
  * vite.phone.config.ts) and the finder stays bound to the computer it runs on.
+ *
+ * A page hosted elsewhere, such as the one on Render, has no finder behind it: the finder runs on a
+ * computer in the building, reached through a tunnel. Set VITE_LOCATE_URL to that tunnel's address
+ * when building, e.g. wss://auditorium.ngrok-free.app. It is a build setting on purpose: a page that
+ * took this address from its own link could be made to send someone's camera pictures anywhere.
  */
+const TUNNEL = (import.meta.env.VITE_LOCATE_URL as string | undefined)?.trim();
+
 function server(): string {
+    if (TUNNEL) return TUNNEL.replace(/\/$/, '');
     const { protocol, hostname, host } = window.location;
     return protocol === 'https:' ? `wss://${host}/locate` : `ws://${hostname || '127.0.0.1'}:8765/`;
 }
+/** Said when the finder cannot be reached, in the words that fit how this page was built. */
+export const OFFLINE = TUNNEL
+    ? 'The position finder in the building is not reachable. It is started by the people who run this space; please try again later.'
+    : 'The position finder is not running. Run "npm run locate" in frontend/namma-space, then try again.';
+
 /** Pictures are sent this wide; the server works at the same width. */
 const PICTURE_WIDTH = 960;
 /**
@@ -78,7 +91,7 @@ export class CameraLocating {
             let ready = false;
             socket.onclose = () => {
                 if (ready && !this.stopped) this.onClosed?.();
-                reject(new Error('The position finder is not running. Run "npm run locate" in frontend/namma-space, then try again.'));
+                reject(new Error(OFFLINE));
             };
             socket.onmessage = ({ data }) => {
                 const message = JSON.parse(data) as { ready?: boolean; pose?: CameraPose | null };

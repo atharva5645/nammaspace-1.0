@@ -13,6 +13,7 @@
         "fmt:fix": "prettier --write .",
         "lint": "eslint .",
         "locate": "..\\..\\.venv\\Scripts\\python ..\\..\\pipeline\\locate\\server.py",
+        "locate:hosted": "..\\..\\.venv\\Scripts\\python ..\\..\\pipeline\\locate\\server.py --page https://nammaspace-1-0.onrender.com",
         "lint:fix": "eslint . --fix",
         "start": "vite preview",
         "typecheck": "tsc --noEmit",
