@@ -4502,3 +4502,77 @@ select.form-input option {
   text-align: right;
   flex-shrink: 0;
 }
+
+/* ─── DISTINCT PLAYROOM STUDIO UI THEME ON /explore ─── */
+.page-explore--playroom .explore-layout {
+  background: #f5f7f5 !important;
+  color: #171c19 !important;
+}
+.page-explore--playroom .explore-top-bar {
+  background: #ffffff !important;
+  border-bottom: 1px solid #dfe5df !important;
+  color: #171c19 !important;
+}
+.page-explore--playroom .explore-title {
+  color: #032d22 !important;
+}
+.page-explore--playroom .explore-subtitle,
+.page-explore--playroom .fov-label {
+  color: #4b564f !important;
+}
+.page-explore--playroom .explore-live-dot {
+  background: #14563e !important;
+  box-shadow: 0 0 8px rgba(20, 86, 62, 0.45) !important;
+}
+.page-explore--playroom .explore-tool-btn,
+.page-explore--playroom .fov-select {
+  background: #f5f7f5 !important;
+  border: 1px solid #dfe5df !important;
+  color: #171c19 !important;
+}
+.page-explore--playroom .explore-tool-btn:hover {
+  background: #e9f2ec !important;
+  border-color: #14563e !important;
+}
+.page-explore--playroom .explore-tool-btn.btn-active-mode,
+.page-explore--playroom .explore-tool-btn.btn-highlight {
+  background: #032d22 !important;
+  border-color: #032d22 !important;
+  color: #c3f76b !important;
+}
+.page-explore--playroom .explore-canvas-container {
+  background: #f3ede2 !important;
+}
+.page-explore--playroom .ns-render-frame-bar {
+  background: #032d22 !important;
+  border-bottom: 1px solid #14563e !important;
+  color: #ffffff !important;
+}
+.page-explore--playroom .explore-bottom-bar {
+  background: #ffffff !important;
+  border-top: 1px solid #dfe5df !important;
+  color: #171c19 !important;
+}
+.page-explore--playroom .ins-badge {
+  background: #e9f2ec !important;
+  border-color: #cfe0d5 !important;
+  color: #032d22 !important;
+}
+.page-explore--playroom .ins-label,
+.page-explore--playroom .meta-pill {
+  background: #f5f7f5 !important;
+  border-color: #dfe5df !important;
+  color: #171c19 !important;
+}
+.page-explore--playroom .explore-telemetry-hud {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid #dfe5df !important;
+  color: #171c19 !important;
+  box-shadow: 0 12px 28px rgba(3, 45, 34, 0.12) !important;
+}
+.page-explore--playroom .telemetry-header {
+  color: #14563e !important;
+}
+.page-explore--playroom .t-val {
+  color: #032d22 !important;
+}

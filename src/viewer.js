@@ -938,6 +938,18 @@ export function createSpaceViewer(container, options = {}) {
     const txt = statusBadge.querySelector(".viewer-status-text");
     if (txt) txt.textContent = `${cfg.label} · Orbit Showcase`;
 
+    if (lightingPreset === "day") {
+      if (currentSpaceId === "playroom") {
+        scene?.background?.set("#f3ede2");
+        if (scene?.fog) scene.fog.color.set("#f3ede2");
+        if (hemiLight) hemiLight.intensity = 1.45;
+      } else {
+        scene?.background?.set("#090A10");
+        if (scene?.fog) scene.fog.color.set("#090A10");
+        if (hemiLight) hemiLight.intensity = 1.15;
+      }
+    }
+
     if (onSpaceChange) onSpaceChange(cfg);
   }
 
@@ -1162,14 +1174,25 @@ export function createSpaceViewer(container, options = {}) {
     const fsLightSpan = fullscreenHud.querySelector(".btn-light-cycle span");
 
     if (preset === "day") {
-      scene.background.set("#090A10");
-      scene.fog.color.set("#090A10");
-      sunLight.color.set("#f5f0e8");
-      sunLight.intensity = 2.55;
-      hemiLight.intensity = 1.15;
-      fillLight.intensity = 0.45;
-      if (winLight) winLight.intensity = 6.2;
-      if (fsLightSpan) fsLightSpan.textContent = "Obsidian Studio";
+      if (currentSpaceId === "playroom") {
+        scene.background.set("#f3ede2");
+        scene.fog.color.set("#f3ede2");
+        sunLight.color.set("#fffaf0");
+        sunLight.intensity = 2.65;
+        hemiLight.intensity = 1.45;
+        fillLight.intensity = 0.35;
+        if (winLight) winLight.intensity = 6.5;
+        if (fsLightSpan) fsLightSpan.textContent = "Sunlit Playroom";
+      } else {
+        scene.background.set("#090A10");
+        scene.fog.color.set("#090A10");
+        sunLight.color.set("#f5f0e8");
+        sunLight.intensity = 2.55;
+        hemiLight.intensity = 1.15;
+        fillLight.intensity = 0.45;
+        if (winLight) winLight.intensity = 6.2;
+        if (fsLightSpan) fsLightSpan.textContent = "Obsidian Studio";
+      }
     } else if (preset === "sunset") {
       scene.background.set("#140D0C");
       scene.fog.color.set("#140D0C");

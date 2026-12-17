@@ -22,12 +22,15 @@ export function createExplorePage() {
 
   let initialSpace = "auditorium";
   try {
-    const saved = sessionStorage.getItem("ns_explore_space");
+    const qSpace = new URLSearchParams(window.location.search).get("space");
+    const saved = qSpace || sessionStorage.getItem("ns_explore_space");
     if (saved && SPACES_CATALOG[saved]) initialSpace = saved;
   } catch {
     // ignore
   }
   const initCfg = SPACES_CATALOG[initialSpace] || SPACES_CATALOG.auditorium;
+  const startInPlayroomScan = initialSpace === "playroom";
+  if (startInPlayroomScan) container.classList.add("page-explore--playroom");
 
   container.innerHTML = `
     <div class="explore-layout">
@@ -39,7 +42,7 @@ export function createExplorePage() {
           </button>
           <span class="explore-live-dot"></span>
           <div>
-            <h1 class="explore-title">NammaSpace · 3D Demo Viewer</h1>
+            <h1 class="explore-title" id="expExplorerTitle">${startInPlayroomScan ? "Playroom · Interactive 3DGS Studio" : "NammaSpace · 3D Demo Viewer"}</h1>
             <p class="explore-subtitle" id="expSpaceSubtitle">${initCfg.label} · ${initCfg.subtitle}</p>
           </div>
         </div>
@@ -53,10 +56,10 @@ export function createExplorePage() {
               <option value="mall" ${initialSpace === "mall" ? "selected" : ""}>Mall</option>
             </select>
           </div>
-          <button id="expLive3dgsBtn" class="explore-tool-btn" title="Switch between Three.js Twin and Interactive 3DGS Scan">
-            ✦ <span>${initialSpace === "playroom" ? "Interactive 3DGS" : "Live 3DGS Scan"}</span>
+          <button id="expLive3dgsBtn" class="explore-tool-btn ${startInPlayroomScan ? "btn-active-mode" : ""}" title="Switch between Three.js Twin and Interactive 3DGS Scan">
+            ✦ <span>${startInPlayroomScan ? "Switch to 3D Twin" : "Live 3DGS Scan"}</span>
           </button>
-          <button id="expSafePathBtn" class="explore-tool-btn ${initialSpace === "playroom" ? "btn-active-mode" : ""}" style="display:${initialSpace === "playroom" ? "inline-flex" : "none"};" title="Toggle Obstacle-Free Safe Play Route">
+          <button id="expSafePathBtn" class="explore-tool-btn btn-active-mode" style="display:${startInPlayroomScan ? "inline-flex" : "none"};" title="Toggle Obstacle-Free Safe Play Route">
             ↱ <span>Safe A* Path</span>
           </button>
           <button id="expModeToggleBtn" class="explore-tool-btn btn-highlight" title="Engage First-Person Walk Mode">
@@ -66,7 +69,7 @@ export function createExplorePage() {
             ↺ <span>Reset View</span>
           </button>
           <button id="expLightBtn" class="explore-tool-btn" title="Cycle Atmosphere Mood (Daylight, Sunset, Midnight)">
-            ☀️ <span>Obsidian Studio</span>
+            ☀️ <span>${startInPlayroomScan ? "Sunlit Playroom" : "Obsidian Studio"}</span>
           </button>
           <button id="expWireframeBtn" class="explore-tool-btn" title="Toggle between PBR Textures and Wireframe Spatial Mesh">
             📐 <span>Wireframe Mesh</span>
@@ -90,21 +93,21 @@ export function createExplorePage() {
 
       <!-- Main 3D Canvas Viewport -->
       <div class="explore-canvas-container" id="exploreViewportShell">
-        <div id="explore3DContainer" style="width:100%;height:100%;position:relative;"></div>
-        <div id="exploreLiveFrameWrap" class="ns-render-frame-wrap" style="display: none; position: absolute; inset: 0; z-index: 15;">
+        <div id="explore3DContainer" style="width:100%;height:100%;position:relative;display:${startInPlayroomScan ? "none" : "block"};"></div>
+        <div id="exploreLiveFrameWrap" class="ns-render-frame-wrap" style="display:${startInPlayroomScan ? "flex" : "none"}; position: absolute; inset: 0; z-index: 15;">
           <div class="ns-render-frame-bar">
-            <span class="ns-mono-tag" id="expRenderLabel">LIVE 3DGS · AUDITORIUM HALL</span>
-            <a id="expRenderExternal" href="${RENDER_DEMO_BASE}sac-auditorium" target="_blank" rel="noopener noreferrer" class="ns-eco-ext-link">Open Full Tab ↗</a>
+            <span class="ns-mono-tag" id="expRenderLabel">${startInPlayroomScan ? "INTERACTIVE 3DGS · PLAYROOM WALKTHROUGH" : `LIVE 3DGS · ${initCfg.label.toUpperCase()}`}</span>
+            <a id="expRenderExternal" href="${RENDER_DEMO_BASE}${initCfg.renderScene}" target="_blank" rel="noopener noreferrer" class="ns-eco-ext-link" style="display:${startInPlayroomScan ? "none" : "inline-flex"};">Open Full Tab ↗</a>
           </div>
-          <iframe id="expRenderIframe" title="NammaSpace Live 3DGS Viewer" class="ns-render-iframe" loading="lazy" allow="fullscreen"></iframe>
-          <div id="expPlayroomScanHost" class="ns-explore-pr-scan-host" style="display:none; width:100%; height:100%;"></div>
+          <iframe id="expRenderIframe" title="NammaSpace Live 3DGS Viewer" class="ns-render-iframe" loading="lazy" allow="fullscreen" style="display:${startInPlayroomScan ? "none" : "block"};"></iframe>
+          <div id="expPlayroomScanHost" class="ns-explore-pr-scan-host" style="display:${startInPlayroomScan ? "block" : "none"}; width:100%; height:100%;"></div>
         </div>
         <!-- Live Telemetry Floating HUD -->
-        <div class="explore-telemetry-hud" id="telemetryHud">
+        <div class="explore-telemetry-hud" id="telemetryHud" style="display:${startInPlayroomScan ? "none" : "block"};">
           <div class="telemetry-header">SPATIAL TELEMETRY</div>
           <div class="telemetry-row">
             <span class="t-label">Coordinates:</span>
-            <span class="t-val" id="telemetryCoords">X: 3.5m | Y: 2.8m | Z: 5.5m</span>
+            <span class="t-val" id="telemetryCoords">X: ${initCfg.defaultCamera.pos[0].toFixed(1)}m | Y: ${initCfg.defaultCamera.pos[1].toFixed(1)}m | Z: ${initCfg.defaultCamera.pos[2].toFixed(1)}m</span>
           </div>
           <div class="telemetry-row">
             <span class="t-label">Active Mode:</span>
@@ -112,7 +115,7 @@ export function createExplorePage() {
           </div>
           <div class="telemetry-row">
             <span class="t-label">Lighting Preset:</span>
-            <span class="t-val" id="telemetryMood">Obsidian Studio</span>
+            <span class="t-val" id="telemetryMood">${startInPlayroomScan ? "Sunlit Playroom" : "Obsidian Studio"}</span>
           </div>
           <div class="telemetry-row">
             <span class="t-label">Interactive Pins:</span>
@@ -149,8 +152,8 @@ export function createExplorePage() {
         </div>
 
         <div class="explore-meta-badges">
-          <span class="meta-pill" id="expFootprintPill">14m × 16m · 6.5m Ceiling</span>
-          <span class="meta-pill">Shader: ACES Filmic</span>
+          <span class="meta-pill" id="expFootprintPill">${initCfg.dimensions}</span>
+          <span class="meta-pill">${startInPlayroomScan ? "Mode: 3DGS + Safe A*" : "Shader: ACES Filmic"}</span>
           <button id="expResetBottomBtn" class="btn-ghost btn-sm" title="Reset View">
             ↺ Reset View
           </button>
@@ -164,7 +167,7 @@ export function createExplorePage() {
 
   let viewerInstance = null;
   let playroomScanInstance = null;
-  let isLiveMode = false;
+  let isLiveMode = startInPlayroomScan;
   let currentSpaceId = initialSpace;
   const canvasContainer = container.querySelector("#explore3DContainer");
   const liveWrap = container.querySelector("#exploreLiveFrameWrap");
@@ -172,11 +175,13 @@ export function createExplorePage() {
   const playroomScanHost = container.querySelector("#expPlayroomScanHost");
   const renderLabel = container.querySelector("#expRenderLabel");
   const renderExt = container.querySelector("#expRenderExternal");
+  const explorerTitleEl = container.querySelector("#expExplorerTitle");
   const spaceSelect = container.querySelector("#expSpaceSelect");
   const subtitleEl = container.querySelector("#expSpaceSubtitle");
   const footprintPill = container.querySelector("#expFootprintPill");
   const liveBtn = container.querySelector("#expLive3dgsBtn");
   const safePathBtn = container.querySelector("#expSafePathBtn");
+  const telemetryHud = container.querySelector("#telemetryHud");
   const coordsEl = container.querySelector("#telemetryCoords");
   const modeEl = container.querySelector("#telemetryMode");
   const moodEl = container.querySelector("#telemetryMood");
@@ -191,6 +196,7 @@ export function createExplorePage() {
     if (playroomScanHost) playroomScanHost.style.display = "none";
     if (liveWrap) liveWrap.style.display = "none";
     if (canvasContainer) canvasContainer.style.display = "block";
+    if (telemetryHud) telemetryHud.style.display = "block";
     if (liveBtn) {
       liveBtn.classList.remove("btn-active-mode");
       liveBtn.querySelector("span").textContent = currentSpaceId === "playroom" ? "Interactive 3DGS" : "Live 3DGS Scan";
@@ -202,22 +208,48 @@ export function createExplorePage() {
 
   function syncExploreSpace(id) {
     const cfg = SPACES_CATALOG[id] || SPACES_CATALOG.auditorium;
+    const spaceChanged = currentSpaceId !== cfg.id;
     currentSpaceId = cfg.id;
     const isPlayroom = currentSpaceId === "playroom";
+    try {
+      sessionStorage.setItem("ns_explore_space", currentSpaceId);
+    } catch {
+      // ignore
+    }
+
+    container.classList.toggle("page-explore--playroom", isPlayroom);
+    if (explorerTitleEl) {
+      explorerTitleEl.textContent = isPlayroom ? "Playroom · Interactive 3DGS Studio" : "NammaSpace · 3D Demo Viewer";
+    }
     if (subtitleEl) subtitleEl.textContent = `${cfg.label} · ${cfg.subtitle}`;
     if (footprintPill) footprintPill.textContent = cfg.dimensions;
     if (safePathBtn) safePathBtn.style.display = isPlayroom ? "inline-flex" : "none";
+
+    // Automatically open Playroom in Interactive 3DGS mode rather than Auditorium dark viewer
+    if (isPlayroom && spaceChanged) {
+      isLiveMode = true;
+    } else if (!isPlayroom && spaceChanged) {
+      exitPlayroomScanMode(null);
+    }
+
     const demoUrl = `${RENDER_DEMO_BASE}${cfg.renderScene}`;
     if (renderLabel) renderLabel.textContent = isPlayroom ? "INTERACTIVE 3DGS · PLAYROOM WALKTHROUGH" : `LIVE 3DGS · ${cfg.label.toUpperCase()}`;
     if (renderExt) {
       renderExt.href = demoUrl;
       renderExt.style.display = isPlayroom ? "none" : "inline-flex";
     }
-    if (liveBtn && !isLiveMode) {
-      liveBtn.querySelector("span").textContent = isPlayroom ? "Interactive 3DGS" : "Live 3DGS Scan";
+
+    if (liveBtn) {
+      liveBtn.classList.toggle("btn-active-mode", isLiveMode);
+      liveBtn.querySelector("span").textContent = isLiveMode
+        ? (isPlayroom ? "Switch to 3D Twin" : "Three.js Twin")
+        : (isPlayroom ? "Interactive 3DGS" : "Live 3DGS Scan");
     }
 
     if (isLiveMode) {
+      if (canvasContainer) canvasContainer.style.display = "none";
+      if (liveWrap) liveWrap.style.display = "flex";
+      if (telemetryHud) telemetryHud.style.display = isPlayroom ? "none" : "block";
       if (isPlayroom) {
         if (renderIframe) renderIframe.style.display = "none";
         if (playroomScanHost) {
@@ -245,6 +277,8 @@ export function createExplorePage() {
           if (renderIframe.src !== demoUrl) renderIframe.src = demoUrl;
         }
       }
+    } else if (telemetryHud) {
+      telemetryHud.style.display = "block";
     }
   }
 
@@ -332,7 +366,8 @@ export function createExplorePage() {
   if (lightBtn && viewerInstance) {
     lightBtn.addEventListener("click", () => {
       const preset = viewerInstance.cycleLightingPreset();
-      const label = preset === "day" ? "Obsidian Studio" : (preset === "sunset" ? "Ember Glow" : "Violet Night");
+      const dayLabel = currentSpaceId === "playroom" ? "Sunlit Playroom" : "Obsidian Studio";
+      const label = preset === "day" ? dayLabel : (preset === "sunset" ? "Ember Glow" : "Violet Night");
       lightBtn.querySelector("span").textContent = label;
       if (moodEl) moodEl.textContent = label;
     });

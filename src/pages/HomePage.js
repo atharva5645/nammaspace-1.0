@@ -157,7 +157,7 @@ export function createHomePage() {
   let submittedDraft = null;
   let scenarioViewer = null;
   let scenarioScanView = null;
-  let playroomSubMode = "twin"; // "twin" | "scan"
+  let playroomSubMode = "scan"; // "scan" | "twin" when Playroom is active
   let scenarioObserver = null;
   let particleField = null;
   const formState = {
@@ -330,9 +330,9 @@ export function createHomePage() {
                 <span class="ns-scenarios-vp-badge" id="scenarioVpBadge">● AUDITORIUM HALL · LIVE 3D</span>
                 <div class="ns-scenarios-vp-actions">
                   <div class="ns-pr-mode-pills" id="scenarioPrModes" style="display:none;">
-                    <button type="button" class="ns-pr-mode-pill active" data-pr-mode="twin">⬡ 3D Twin</button>
-                    <button type="button" class="ns-pr-mode-pill" data-pr-mode="scan">✦ 3DGS Scrub</button>
-                    <button type="button" class="ns-pr-mode-pill is-on" id="scenarioPrSafeBtn" title="Toggle obstacle-free A* floor corridor">↱ Safe Path</button>
+                    <button type="button" class="ns-pr-mode-pill active" data-pr-mode="scan">✦ 3DGS Scrub</button>
+                    <button type="button" class="ns-pr-mode-pill" data-pr-mode="twin">⬡ 3D Twin</button>
+                    <button type="button" class="ns-pr-mode-pill is-on" id="scenarioPrSafeBtn" style="display:none;" title="Toggle obstacle-free A* floor corridor">↱ Safe Path</button>
                   </div>
                   <button type="button" id="scenarioFullBtn" class="ns-scenarios-full-btn">Fullscreen ↗</button>
                 </div>
@@ -802,23 +802,19 @@ export function createHomePage() {
         const prModes = container.querySelector("#scenarioPrModes");
         if (prModes) prModes.style.display = nextId === "playroom" ? "inline-flex" : "none";
 
-        if (nextId !== "playroom") {
-          setPlayroomScenarioMode("twin");
-        } else {
-          // Default Playroom selection opens the live 3D Twin while keeping 3DGS Scrub one click away
-          setPlayroomScenarioMode(playroomSubMode);
-        }
-
-        const badge = container.querySelector("#scenarioVpBadge");
-        const cfg = SPACES_CATALOG[nextId];
-        if (badge && cfg && !(nextId === "playroom" && playroomSubMode === "scan")) {
-          badge.textContent = `● ${cfg.label.toUpperCase()} · LIVE 3D`;
-        }
         if (!scenarioViewer) {
           const vpHost = container.querySelector("#homeScenario3DHost");
           if (vpHost) scenarioViewer = createSpaceViewer(vpHost, { spaceType: nextId, autoStartOrbit: true, showHotspots: true });
         } else {
           scenarioViewer.setSpaceType(nextId);
+        }
+
+        if (nextId !== "playroom") {
+          setPlayroomScenarioMode("twin");
+        } else {
+          // Default Playroom selection opens the interactive 3DGS walkthrough
+          playroomSubMode = "scan";
+          setPlayroomScenarioMode("scan");
         }
       });
     });
