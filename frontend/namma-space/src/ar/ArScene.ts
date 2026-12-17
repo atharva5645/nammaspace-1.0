@@ -1,5 +1,5 @@
 import {
-    Application, Asset, BLEND_ADDITIVE, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, FILLMODE_FILL_WINDOW, LAYERID_IMMEDIATE, Mesh, MeshInstance,
+    Application, Asset, BLEND_ADDITIVEALPHA, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, FILLMODE_FILL_WINDOW, LAYERID_IMMEDIATE, Mesh, MeshInstance,
     PRIMITIVE_TRIANGLES, Quat, RESOLUTION_AUTO, StandardMaterial, XRSPACE_LOCALFLOOR, XRTYPE_AR
 } from 'playcanvas';
 
@@ -30,7 +30,7 @@ function flatMaterial(color: string): StandardMaterial {
 /** A material that can be faded. Each thing that fades needs its own, as opacity is set on it. */
 function glowMaterial(color: string, additive = false): StandardMaterial {
     const material = flatMaterial(color);
-    material.blendType = additive ? BLEND_ADDITIVE : BLEND_NORMAL;
+    material.blendType = additive ? BLEND_ADDITIVEALPHA : BLEND_NORMAL;
     material.depthWrite = false;
     material.update();
     return material;
@@ -105,8 +105,9 @@ export class ArScene {
         this.beam = glowMaterial('#ff6a6a', true);
         const beam = new Entity('beam');
         beam.addComponent('render', { type: 'cylinder', material: this.beam, layers: [LAYERID_IMMEDIATE] });
-        beam.setLocalScale(0.5, 3, 0.5);
-        beam.setLocalPosition(0, 3, 0);
+        // A thin shaft of light standing over the place, to find it across a room without hiding it
+        beam.setLocalScale(0.1, 4, 0.1);
+        beam.setLocalPosition(0, 2.2, 0);
         this.beacon.addChild(beam);
         this.beacon.addChild(this.pin);
 
@@ -266,7 +267,7 @@ export class ArScene {
             entity.setLocalPosition(0, 0.02, 0);
         });
 
-        this.beam.opacity = 0.1 + Math.sin(this.time * 2.2) * 0.04;
+        this.beam.opacity = 0.22 + Math.sin(this.time * 2.2) * 0.07;
         this.beam.update();
     }
 

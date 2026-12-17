@@ -4,7 +4,7 @@ import './ar-navigation.css';
 import { availableScenes, scenesById } from '../config/sceneCatalog';
 import { loadWalkableGrid } from '../navigation/walkableGrid';
 import type { WalkableGrid } from '../navigation/walkableGrid';
-import type { SceneConfig } from '../types/scene';
+import type { SceneConfig, Vec3Tuple } from '../types/scene';
 
 import { ArSession } from './ArSession';
 import type { ArStatus } from './ArSession';
@@ -80,6 +80,14 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     const video = useRef<HTMLVideoElement>(null);
     // The assistant reads this when a question is asked, so its answer uses the position of that moment
     const latest = useRef<ArStatus | null>(null);
+    /**
+     * The last place the camera was certainly at.
+     *
+     * Once somewhere is recognised it stays recognised: a fix that lapses for a moment leaves the map
+     * where it was rather than throwing the visitor back to "finding where you are". The reading in
+     * the corner turns amber meanwhile, so a held position is never passed off as a live one.
+     */
+    const [fix, setFix] = useState<{ position: Vec3Tuple; heading: number; route: Vec3Tuple[] } | null>(null);
 
     const guidance = status?.guidance ?? null;
     const say = useSpokenDirections(target ? guidance : null, muted);
@@ -96,6 +104,7 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
         latest.current = null;
         setLive(false);
         setStatus(null);
+        setFix(null);
         setShowPlaces(false);
         setMessage(reason);
         setRun((count) => count + 1);
@@ -115,6 +124,7 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
             current.onStatus = (next) => {
                 latest.current = next;
                 setStatus(next);
+                if (next.position && !next.lost) setFix({ position: next.position, heading: next.heading, route: next.route });
             };
             current.onEnd = stop;
             if (target) current.goTo(target.poi);
@@ -159,8 +169,11 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
         heading: latest.current?.heading ?? 0
     }), [places, grid]);
 
-    const located = Boolean(status?.position) && !status?.lost;
-    const searching = live && !located;
+    const shown = status?.position && !status.lost
+        ? { position: status.position, heading: status.heading, route: status.route }
+        : fix;
+    // Only before the very first fix: after that the map holds its place instead of starting over
+    const searching = live && !fix;
 
     return (
         <main className="ns-ar">
@@ -186,7 +199,7 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                         </div>
                     )}
 
-                    {located && status?.noRoute && target && (
+                    {fix && status?.noRoute && target && (
                         <div className="ns-ar-finding" role="status">
                             <p>No route to {target.poi.name}</p>
                             <small>The map has no walkable way there.</small>
@@ -194,7 +207,7 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                         </div>
                     )}
 
-                    {located && !target && !showPlaces && (
+                    {fix && !target && !showPlaces && (
                         <div className="ns-ar-prompt" role="status">
                             <p>Where do you want to go?</p>
                             <small>Tap the microphone and say a place, or type it.</small>
@@ -204,11 +217,11 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                     {/* The map and the controls share one row along the bottom, so neither can cover the other */}
                     <div className="ns-ar-aside">
                         {showMap ? (
-                            <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
-                                heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
+                            <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={shown?.position ?? null}
+                                heading={shown?.heading ?? 0} route={shown?.route ?? []} target={target?.position ?? null} />
                         ) : <span />}
                         <div className="ns-ar-tools">
-                            {located && (
+                            {fix && (
                                 <span className={`ns-ar-signal ${status?.coasting ? 'is-coasting' : ''}`} title="Position fixes a second">
                                     {status?.coasting ? 'holding' : `${Math.round(status?.fixRate ?? 0)}/s`}
                                 </span>
