@@ -71,6 +71,59 @@ export const sacAuditoriumSceneConfig: SceneConfig = {
 };
 
 /**
+ * SAC Auditorium with the hall floor, steps and both ceilings rebuilt from our own phone video.
+ * Seats, walls and stage come from the StarDust scan, so it shares that scene's floor grid.
+ */
+export const rebuiltAuditoriumSceneConfig: SceneConfig = {
+    id: 'sac-auditorium-rebuilt',
+    name: 'SAC Auditorium (Rebuilt)',
+    asset: '/scenes/sac-auditorium-rebuilt/scene.sog',
+    navGridUrl: '/scenes/sac-auditorium/sac-auditorium.nav.json',
+    defaultFloorY: -1.412,
+    environmentOnly: true,
+    useLod: false,
+    splatBudget: 1855723,
+    splatBudgetMode: 'limit',
+
+    transform: {
+        position: [0, 0, 0],
+        rotation: [-88.5233, -0.0162, 1.2516],
+        scale: [13.8, 13.8, 13.8]
+    },
+
+    camera: {
+        position: [2.05, 0.518, -4.29],
+        lookAt: [1.556, 0.518, -3.4205],
+        fov: 70,
+        clearColor: '#07080b'
+    },
+
+    navigation: {
+        mode: 'first-person',
+        eyeHeight: 1.45,
+        movementSpeed: 1.4,
+        fastMovementSpeed: 2.8,
+        lookSensitivity: 0.12,
+        pitchRange: [-85, 85],
+        boundaryMargin: 0.15
+    },
+
+    // The top keeps the camera below the ceiling
+    bounds: {
+        min: [-7.396, -2.6, -6.191],
+        max: [6.491, 1.0, 9.037]
+    },
+
+    waypoints: [],
+
+    metadata: {
+        splatFormat: 'SOG',
+        gaussianCount: 1767356,
+        captureSource: 'Own 18-minute phone video (floor, steps, ceilings) on the StarDust scan (MIT)'
+    }
+};
+
+/**
  * Supermarket Aisle High-Fidelity Leveled Digital Twin
  *
  * Reconstructed with standard gradient-based 3DGS (15,000 steps)

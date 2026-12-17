@@ -122,5 +122,7 @@ export type SceneConfig = {
     pois?: VenuePoi[];
     routeNavigation?: RouteNavigationConfig;
     navGridUrl?: string;
+    /** Show only the room: no place list and no coordinate calibration. */
+    environmentOnly?: boolean;
     defaultFloorY?: number;
 };

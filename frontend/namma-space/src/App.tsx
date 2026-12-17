@@ -339,7 +339,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onSelectScene={handleSelectScene}
             />
 
-            <PoiSearch
+            {!scene.environmentOnly && <PoiSearch
                 key={`poi-${scene.id}`}
                 scene={viewerScene}
                 selectedPoi={selectedPoi}
@@ -353,16 +353,16 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 onSelect={handleSelectPoi}
                 onFlyTo={handleFlyToPoi}
                 onClear={() => { setSelectedPoi(null); stopNavigation(); }}
-            />
+            />}
 
-            <VenueCalibration key={`cal-${scene.id}`} sceneId={scene.id} sceneName={scene.name}
+            {!scene.environmentOnly && <VenueCalibration key={`cal-${scene.id}`} sceneId={scene.id} sceneName={scene.name}
                 onMapChange={updateCalibrationMap} onBoxHeightChange={setCalibrationBoxHeight}
                 onPointsChange={handleCalibrationPointsChange} onActiveChange={(active) => {
                     updateCalibrationActive(active);
                     if (!active) setPoiPickMode(false);
                 }} selectedPoi={selectedPoi} pickMode={poiPickMode} onPickModeChange={setPoiPickMode}
                 pickDistance={poiPickDistance} onPickDistanceChange={setPoiPickDistance}
-                pickedPosition={poiPickPosition} onClearPickedPosition={() => setPoiPickPosition(null)} />
+                pickedPosition={poiPickPosition} onClearPickedPosition={() => setPoiPickPosition(null)} />}
 
             {/* Room Information drawer */}
             <RoomInfoCard
