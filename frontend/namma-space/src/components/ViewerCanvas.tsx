@@ -1,14 +1,16 @@
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Script } from '@playcanvas/react/components';
 import { useSplat, useApp } from '@playcanvas/react/hooks';
-import { DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2, Vec3 } from 'playcanvas';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2, Mat4, Quat, Vec3 } from 'playcanvas';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { FirstPersonControls } from '../controls/FirstPersonControls';
 import type { CalibrationPoint } from './VenueCalibration';
 import type { NavGrid } from '../navigation/navGrid';
 import { floorMapToWorld } from '../navigation/routePlanner';
-import type { FloorMapTransform, RouteNavigationConfig, SceneConfig, VenuePoi, Vec3Tuple } from '../types/scene';
+import type { ObjectTags3DDocument } from '../services/intakeApi';
+import type { FloorMapTransform, RouteNavigationConfig, SceneConfig, SceneTransform, VenuePoi, Vec3Tuple } from '../types/scene';
+import { colorForLabel } from '../workbench/tagColors';
 
 const MIN_PIXEL_RATIO = 0.75;
 const MAX_PIXEL_RATIO = 2;
@@ -282,6 +284,12 @@ function SplatEntity({ scene, onLoaded, onError, onProgress }: SplatEntityProps)
 export type ViewerCanvasProps = {
     scene: SceneConfig;
     navGrid?: NavGrid | null;
+    sceneLabels?: ObjectTags3DDocument | null;
+    labelPickMode?: boolean;
+    labelPickDistance?: number;
+    labelPickClearSignal?: number;
+    onLabelPick?: (position: Vec3Tuple) => void;
+    highlightedLabelId?: string | null;
     selectedPoiId: string | null;
     selectedOutlineColor: string | null;
     onSelectPoi?: (poi: VenuePoi) => void;
@@ -334,10 +342,12 @@ function PoiPickProjection({ click, distance, onPick, onProject }: {
     const [ray, setRay] = useState<{ origin: Vec3Tuple; direction: Vec3Tuple } | null>(null);
     useEffect(() => {
         if (!app || !click) { onProject(null); return; }
-        const camera = (app.root.findByName('camera') as unknown as { camera?: {
-            screenToWorld: (x: number, y: number, depth: number, out?: Vec3) => Vec3;
-            entity: { getPosition: () => Vec3 };
-        } } | null)?.camera;
+        const camera = (app.root.findByName('camera') as unknown as {
+            camera?: {
+                screenToWorld: (x: number, y: number, depth: number, out?: Vec3) => Vec3;
+                entity: { getPosition: () => Vec3 };
+            }
+        } | null)?.camera;
         if (!camera) return;
         const origin = camera.entity.getPosition();
         const nearPoint = camera.screenToWorld(click.x, click.y, 1, new Vec3());
@@ -368,10 +378,12 @@ function CalibrationProjection({ points, onProject }: { points: CalibrationPoint
         if (!app) return;
         const world = new Vec3(), screen = new Vec3();
         const update = () => {
-            const camera = (app.root.findByName('camera') as unknown as { camera?: {
-                entity: { getPosition: () => Vec3; forward: Vec3 };
-                worldToScreen: (point: Vec3, out: Vec3) => Vec3;
-            } } | null)?.camera;
+            const camera = (app.root.findByName('camera') as unknown as {
+                camera?: {
+                    entity: { getPosition: () => Vec3; forward: Vec3 };
+                    worldToScreen: (point: Vec3, out: Vec3) => Vec3;
+                }
+            } | null)?.camera;
             const canvas = app.graphicsDevice.canvas;
             if (!camera || !canvas) return;
             const rect = canvas.getBoundingClientRect();
@@ -488,12 +500,77 @@ function NavigationProjection({ routeWorldPoints, config, debug, boxHeight, four
     return null;
 }
 
-export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, selectedPoiId, selectedOutlineColor, routeWorldPoints, navigationDebug, calibrationMap, calibrationBoxHeight, calibrationPoints, poiPickMode, poiPickDistance, onPoiPick, onLoaded, onError, onProgress }) => {
+function SceneLabelProjection({ labels, transform, onProject }: {
+    labels: ObjectTags3DDocument | null | undefined;
+    transform: SceneTransform;
+    onProject: (markers: MarkerProjection[]) => void;
+}) {
+    const app = useApp();
+    useEffect(() => {
+        if (!app || !labels?.instances?.length) {
+            onProject([]);
+            return;
+        }
+        const matrix = new Mat4().setTRS(
+            new Vec3(...transform.position),
+            new Quat().setFromEulerAngles(...transform.rotation),
+            new Vec3(...transform.scale)
+        );
+        const applyTransform = labels.coordinate_frame !== 'viewer_world';
+        const worldPoint = new Vec3();
+        const screenPoint = new Vec3();
+        let lastSig = '';
+        const update = () => {
+            const camera = (app.root.findByName('camera') as unknown as {
+                camera?: {
+                    entity: { getPosition: () => Vec3; forward: Vec3 };
+                    worldToScreen: (world: Vec3, screen: Vec3) => Vec3;
+                };
+            } | null)?.camera;
+            const canvas = app.graphicsDevice.canvas;
+            if (!camera || !canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            const camPos = camera.entity.getPosition();
+            const forward = camera.entity.forward;
+            const next: MarkerProjection[] = [];
+            for (const inst of labels.instances) {
+                worldPoint.set(...inst.center);
+                if (applyTransform) matrix.transformPoint(worldPoint, worldPoint);
+                const dx = worldPoint.x - camPos.x;
+                const dy = worldPoint.y - camPos.y;
+                const dz = worldPoint.z - camPos.z;
+                if (dx * forward.x + dy * forward.y + dz * forward.z <= 0) continue;
+                camera.worldToScreen(worldPoint, screenPoint);
+                if (!Number.isFinite(screenPoint.x) || !Number.isFinite(screenPoint.y)) continue;
+                if (screenPoint.x < -40 || screenPoint.y < -40 || screenPoint.x > rect.width + 40 || screenPoint.y > rect.height + 40) continue;
+                next.push({ id: inst.id, x: Math.round(screenPoint.x * 2) / 2, y: Math.round(screenPoint.y * 2) / 2 });
+            }
+            const sig = next.map((m) => `${m.id}:${m.x},${m.y}`).join('|');
+            if (sig !== lastSig) {
+                lastSig = sig;
+                onProject(next);
+            }
+        };
+        app.on('update', update);
+        update();
+        return () => { app.off('update', update); };
+    }, [app, labels, onProject, transform]);
+    return null;
+}
+
+export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sceneLabels, labelPickMode = false, labelPickDistance = 2, labelPickClearSignal = 0, onLabelPick, highlightedLabelId = null, selectedPoiId, selectedOutlineColor, routeWorldPoints, navigationDebug, calibrationMap, calibrationBoxHeight, calibrationPoints, poiPickMode, poiPickDistance, onPoiPick, onLoaded, onError, onProgress }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const [sceneLabelPositions, setSceneLabelPositions] = useState<MarkerProjection[]>([]);
     const [routeProjection, setRouteProjection] = useState<RouteProjection | null>(null);
     const [pickClick, setPickClick] = useState<{ x: number; y: number } | null>(null);
     const [pickProjection, setPickProjection] = useState<MarkerProjection | null>(null);
+    const [labelClick, setLabelClick] = useState<{ signal: number; x: number; y: number } | null>(null);
+    const [labelPickProjection, setLabelPickProjection] = useState<MarkerProjection | null>(null);
     const [calibrationMarkers, setCalibrationMarkers] = useState<MarkerProjection[]>([]);
+    const activeLabelClick = useMemo(
+        () => (labelPickMode && labelClick && labelClick.signal === labelPickClearSignal ? { x: labelClick.x, y: labelClick.y } : null),
+        [labelClick, labelPickClearSignal, labelPickMode]
+    );
     useEffect(() => {
         if (!poiPickMode) {
             setPickClick(null);
@@ -533,11 +610,18 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
             (e.target as HTMLElement)?.closest('.ns-editor-panel') ||
             (e.target as HTMLElement)?.closest('.ns-poi-panel') ||
             (e.target as HTMLElement)?.closest('.ns-poi-marker') ||
+            (e.target as HTMLElement)?.closest('.ns-demo-tag-pin') ||
+            (e.target as HTMLElement)?.closest('.ns-corner-label-box') ||
             (e.target as HTMLElement)?.closest('.ns-calibration')
         ) {
             return;
         }
         const canvas = containerRef.current?.querySelector('canvas');
+        if (labelPickMode && canvas) {
+            const rect = canvas.getBoundingClientRect();
+            setLabelClick({ signal: labelPickClearSignal, x: e.clientX - rect.left, y: e.clientY - rect.top });
+            return;
+        }
         if (poiPickMode && canvas) {
             const rect = canvas.getBoundingClientRect();
             setPickClick({ x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -548,10 +632,26 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
         }
     };
 
+    const handleConvertedLabelPick = useCallback((worldPosition: Vec3Tuple) => {
+        if (!onLabelPick) return;
+        const frame = sceneLabels?.coordinate_frame ?? 'colmap_leveled_splat_local';
+        if (frame === 'viewer_world') {
+            onLabelPick(worldPosition);
+            return;
+        }
+        const inv = new Mat4().setTRS(
+            new Vec3(...scene.transform.position),
+            new Quat().setFromEulerAngles(...scene.transform.rotation),
+            new Vec3(...scene.transform.scale)
+        ).invert();
+        const local = inv.transformPoint(new Vec3(...worldPosition), new Vec3());
+        onLabelPick([local.x, local.y, local.z]);
+    }, [onLabelPick, scene.transform, sceneLabels?.coordinate_frame]);
+
     // Clicking anywhere on the scene is a mouse shortcut only. Keyboard users start
     // mouse-look with the focusable "Click to explore" button rendered by App.tsx.
     return (
-        <div ref={containerRef} className={`ns-viewer-container ${poiPickMode ? 'ns-poi-pick-mode' : ''}`} role="presentation" onClick={handleViewerClick}>
+        <div ref={containerRef} className={`ns-viewer-container ${poiPickMode || labelPickMode ? 'ns-poi-pick-mode' : ''}`} role="presentation" onClick={handleViewerClick}>
             <Application
                 deviceTypes={[DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU]}
                 // Gaussian splats already have analytically smooth alpha edges.
@@ -565,8 +665,10 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
 
                 {/* Native GSplat budget and LOD budget mode configuration */}
                 <SplatBudgetConfigurator splatBudget={scene.splatBudget} splatBudgetMode={scene.splatBudgetMode} />
+                <SceneLabelProjection labels={sceneLabels} transform={scene.transform} onProject={setSceneLabelPositions} />
                 <CalibrationProjection points={calibrationPoints} onProject={setCalibrationMarkers} />
                 {poiPickMode && <PoiPickProjection click={pickClick} distance={poiPickDistance} onPick={onPoiPick} onProject={setPickProjection} />}
+                {labelPickMode && <PoiPickProjection click={activeLabelClick} distance={labelPickDistance} onPick={handleConvertedLabelPick} onProject={setLabelPickProjection} />}
                 <NavigationProjection routeWorldPoints={routeWorldPoints} config={projectionConfig} debug={navigationDebug || Boolean(calibrationMap)} boxHeight={calibrationMap ? calibrationBoxHeight : null} fourthCornerOutline={fourthCornerOutline} selectedPoiOutline={selectedPoiOutline} calibrationBoundaries={calibrationBoundaries} onProject={setRouteProjection} />
 
                 {/* Camera positioned at eye level with first-person navigation */}
@@ -602,6 +704,25 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
                         points={path.points.map((point) => `${point.x},${point.y}`).join(' ')} />)}
                 </svg>
             )}
+            <div className="ns-poi-marker-layer" aria-label="3D object names">
+                {sceneLabelPositions.map((marker) => {
+                    const inst = sceneLabels?.instances.find((item) => item.id === marker.id);
+                    if (!inst) return null;
+                    const uncertain = inst.single_view || inst.confidence < 0.5;
+                    const isHighlighted = highlightedLabelId === inst.id;
+                    return (
+                        <div
+                            key={`scene-tag-${inst.id}`}
+                            className={`ns-demo-tag-pin ${uncertain ? 'uncertain' : ''} ${isHighlighted ? 'highlighted' : ''}`}
+                            style={{ left: marker.x, top: marker.y }}
+                            title={`${inst.label} (${Math.round(inst.confidence * 100)}%, ${inst.supporting_views} views)`}
+                        >
+                            <span className="ns-demo-tag-dot" style={{ backgroundColor: colorForLabel(inst.label) }} />
+                            <span>{inst.label.replaceAll('_', ' ')}</span>
+                        </div>
+                    );
+                })}
+            </div>
             <div className="ns-calibration-marker-layer" aria-label="Draft venue calibration markers">
                 {calibrationMarkers.map((marker) => {
                     const point = calibrationPoints.find((item) => item.id === marker.id);
@@ -616,6 +737,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
                 })}
             </div>
             {poiPickMode && pickProjection && <div className="ns-poi-pick-preview" style={{ left: pickProjection.x, top: pickProjection.y }} aria-hidden="true">+</div>}
+            {activeLabelClick && labelPickProjection && <div className="ns-poi-pick-preview" style={{ left: labelPickProjection.x, top: labelPickProjection.y }} aria-hidden="true">+</div>}
         </div>
     );
 };

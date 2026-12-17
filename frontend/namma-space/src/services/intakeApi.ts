@@ -15,7 +15,7 @@ export type PreflightJob = {
         warnings: Array<{ code: string; message?: string; sides?: string[]; filenames?: string[]; pairs?: Array<{ first: string; second: string; hash_distance: number }> }>;
         next_step: string;
     } | null;
-        result: { output?: { stage?: string; registered_image_count?: number | null; sparse_point_count?: number; surface_generated?: boolean; surface_error?: { code: string; message: string } | null; surface_format?: string | null; metric_scale_registered?: boolean; architectural_wireframe_generated?: boolean; message?: string }; artifacts?: Array<{ name: string; url: string; media_type: string }> } | null;
+        result: { output?: { stage?: string; registered_image_count?: number | null; sparse_point_count?: number; surface_generated?: boolean; surface_error?: { code: string; message: string } | null; surface_format?: string | null; metric_scale_registered?: boolean; architectural_wireframe_generated?: boolean; tagger?: string; model?: string; image_count?: number; detection_count?: number; error_count?: number; all_images_failed?: boolean; errors?: Array<{ image_id: string; message: string }>; message?: string }; artifacts?: Array<{ name: string; url: string; media_type: string }> } | null;
     error_code: string | null;
     created_at: string;
     updated_at: string;
@@ -47,9 +47,115 @@ export type WireframeDraft = {
     provenance: { source: string; photogrammetryUsed: boolean; openings: Array<{ label: string; kind: string; side: string }> };
 };
 
+export type ObjectTagDetection = {
+    id: string;
+    canonical_label: string;
+    raw_label: string;
+    bbox_norm: [number, number, number, number];
+    polygon_norm?: [number, number][];
+    model_confidence?: number | null;
+    confidence: number;
+    source: 'gemini' | 'mock' | 'sam3' | 'manual';
+    status: 'proposed' | 'accepted' | 'edited';
+};
+
+export type ObjectTagImage = {
+    image_id: string;
+    upload_id?: string;
+    filename: string;
+    side?: Side | null;
+    sha256: string;
+    width: number;
+    height: number;
+    detections: ObjectTagDetection[];
+};
+
+export type ObjectTagsDocument = {
+    schema_version: 'object-tags.v1';
+    project_id: string;
+    tagger: string;
+    model: string;
+    prompt_version: string;
+    generated_at: string;
+    images: ObjectTagImage[];
+    errors: { image_id: string; message: string }[];
+};
+
+export type ObjectTagsWorkspace = {
+    project_id: string;
+    revision: number;
+    parent_revision: number | null;
+    review_state: 'none' | 'proposed' | 'needs_review' | 'reviewed' | 'approved';
+    external_vision_opt_in: boolean;
+    preflight_completed: boolean;
+    tagger_backend: string;
+    requires_external_opt_in: boolean;
+    vocabulary: string[];
+    latest_job: SpatialJob | null;
+    document: ObjectTagsDocument | null;
+};
+
+export type ObjectTag3DInstance = {
+    id: string;
+    label: string;
+    center: [number, number, number];
+    box_min: [number, number, number];
+    box_max: [number, number, number];
+    confidence: number;
+    supporting_views: number;
+    single_view: boolean;
+    source_detection_ids: string[];
+    source_image_ids?: string[];
+    point_count?: number;
+    dimensions?: [number, number, number];
+};
+
+export type ObjectTags3DDocument = {
+    schema_version: 'object-tags-3d.v1';
+    project_id: string;
+    source_tags_revision: number;
+    coordinate_frame: string;
+    metric: boolean;
+    generated_at?: string;
+    reconstruction_job_id?: string | null;
+    dense_refined?: boolean;
+    instances: ObjectTag3DInstance[];
+    warnings: string[];
+};
+
+export type ObjectTags3DWorkspace = {
+    project_id: string;
+    ready_for_lifting: boolean;
+    has_reconstruction: boolean;
+    has_object_tags: boolean;
+    latest_tags_revision: number;
+    reconstruction_job_id: string | null;
+    surface_available: boolean;
+    sparse_available: boolean;
+    latest_job: SpatialJob | null;
+    document: ObjectTags3DDocument | null;
+};
+
 export function getSavedProjects() { return api<SavedProject[]>('/v1/projects'); }
 export function getSavedProject(projectId: string) { return api<SavedProjectWorkspace>(`/v1/projects/${projectId}`); }
 export function submitSparseReconstruction(projectId: string) { return api<SpatialJob>(`/v1/projects/${projectId}/reconstruction-jobs`, { method: 'POST', body: '{}' }); }
+export function submitObjectTagging(projectId: string, externalVisionOptIn?: boolean) {
+    const payload = externalVisionOptIn === undefined ? {} : { external_vision_opt_in: externalVisionOptIn };
+    return api<SpatialJob>(`/v1/projects/${projectId}/tagging-jobs`, { method: 'POST', body: JSON.stringify(payload) });
+}
+export function getObjectTags(projectId: string) { return api<ObjectTagsWorkspace>(`/v1/projects/${projectId}/object-tags`); }
+export function saveObjectTagRevision(projectId: string, payload: { parent_revision: number | null; review_state?: 'needs_review' | 'reviewed' | 'approved'; images: ObjectTagImage[] }) {
+    return api<ObjectTagsWorkspace>(`/v1/projects/${projectId}/object-tag-revisions`, { method: 'POST', body: JSON.stringify({ review_state: 'reviewed', ...payload }) });
+}
+export function submitObjectTagLifting(projectId: string) { return api<SpatialJob>(`/v1/projects/${projectId}/tag-lifting-jobs`, { method: 'POST', body: '{}' }); }
+export function getObjectTags3D(projectId: string) { return api<ObjectTags3DWorkspace>(`/v1/projects/${projectId}/object-tags-3d`); }
+export async function getProjectImageUrl(projectId: string, uploadId: string) {
+    const token = await accessToken();
+    const response = await fetch(`${API_BASE}/v1/projects/${projectId}/images/${uploadId}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error(`Could not load project photo (${response.status}).`);
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+}
 export function getSpatialJob(jobId: string) { return api<SpatialJob>(`/v1/jobs/${jobId}`); }
 export async function addPhotosAndRefreshPreflight(projectId: string, files: File[], onJob: (job: SpatialJob) => void) {
     for (let index = 0; index < files.length; index++) {

@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     oidc_tenant_claim: str = "tenant_id"
     worker_poll_seconds: float = 1.0
+    tagger_backend: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_allow_third_party_upload: bool = False
+    tagger_max_image_side: int = 1536
+    tagger_concurrency: int = 2
+    tagger_timeout_seconds: float = 60.0
+    auto_lift_after_tagging: bool = False
 
     @field_validator("database_path", "storage_root", "reconstruction_root", mode="before")
     @classmethod

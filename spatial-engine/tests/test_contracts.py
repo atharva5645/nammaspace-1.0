@@ -32,6 +32,18 @@ class VersionedContractTests(unittest.TestCase):
         self.assertIn("inputOpenings", self.wireframe["properties"])
         self.assertEqual(self.wireframe["properties"]["revision"]["minimum"], 0)
 
+    def test_job_and_object_tags_contracts_support_object_tagging(self):
+        object_tags = json.loads((ROOT / "spatial-engine" / "contracts" / "object_tags.schema.json").read_text(encoding="utf-8"))
+        object_tags_3d = json.loads((ROOT / "spatial-engine" / "contracts" / "object_tags_3d.schema.json").read_text(encoding="utf-8"))
+        self.assertIn("object_tagging", self.job["properties"]["job_type"]["enum"])
+        self.assertIn("object_tag_lifting", self.job["properties"]["job_type"]["enum"])
+        self.assertIn("object_tagging", self.result["properties"]["job_type"]["enum"])
+        self.assertIn("object_tag_lifting", self.result["properties"]["job_type"]["enum"])
+        self.assertEqual(object_tags["properties"]["schema_version"]["const"], "object-tags.v1")
+        self.assertEqual(object_tags_3d["properties"]["schema_version"]["const"], "object-tags-3d.v1")
+        self.assertTrue(object_tags["additionalProperties"] is False)
+        self.assertTrue(object_tags_3d["additionalProperties"] is False)
+
 
 if __name__ == "__main__":
     unittest.main()

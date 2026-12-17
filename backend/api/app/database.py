@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS projects (
     ceiling_height REAL CHECK (ceiling_height IS NULL OR ceiling_height > 0),
     sop_version TEXT NOT NULL DEFAULT 'capture-v1',
     sop_acknowledgments_json TEXT NOT NULL DEFAULT '[]',
+    external_vision_opt_in INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS projects_tenant_created ON projects(tenant_id, created_at);
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id),
     tenant_id TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction')),
+    kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction', 'object_tagging', 'object_tag_lifting')),
     contract_version TEXT NOT NULL DEFAULT 'spatial-job.v1',
     input_json TEXT NOT NULL DEFAULT '{}',
     status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
@@ -92,6 +93,33 @@ CREATE TABLE IF NOT EXISTS wireframe_revisions (
     UNIQUE(project_id, revision)
 );
 CREATE INDEX IF NOT EXISTS wireframe_revisions_tenant_project ON wireframe_revisions(tenant_id, project_id, revision);
+
+CREATE TABLE IF NOT EXISTS object_tag_cache (
+    tenant_id TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_version TEXT NOT NULL,
+    vocabulary_hash TEXT NOT NULL,
+    tagger TEXT NOT NULL,
+    response_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, sha256, model, prompt_version, vocabulary_hash)
+);
+
+CREATE TABLE IF NOT EXISTS object_tag_revisions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    tenant_id TEXT NOT NULL,
+    job_id TEXT REFERENCES jobs(id),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    parent_revision INTEGER,
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'needs_review', 'reviewed', 'approved')),
+    tags_json TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, revision)
+);
+CREATE INDEX IF NOT EXISTS object_tag_revisions_tenant_project ON object_tag_revisions(tenant_id, project_id, revision);
 """
 
 
@@ -159,6 +187,7 @@ def initialize_database() -> None:
             "room_length": "REAL",
             "room_width": "REAL",
             "openings_json": "TEXT NOT NULL DEFAULT '[]'",
+            "external_vision_opt_in": "INTEGER NOT NULL DEFAULT 0",
         }
         for column, definition in project_migrations.items():
             if column not in project_columns:
@@ -177,16 +206,16 @@ def initialize_database() -> None:
             if column not in job_columns:
                 db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {definition}")
         job_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()["sql"]
-        if "'sparse_reconstruction'" not in job_sql:
+        if "'object_tag_lifting'" not in job_sql:
             # SQLite cannot alter CHECK constraints. Preserve every queued,
             # running, and completed job while extending the supported kinds.
             db.execute("PRAGMA foreign_keys = OFF")
-            db.execute("DROP TABLE IF EXISTS jobs_with_reconstruction")
-            db.execute("""CREATE TABLE jobs_with_reconstruction (
+            db.execute("DROP TABLE IF EXISTS jobs_with_lifting")
+            db.execute("""CREATE TABLE jobs_with_lifting (
                 id TEXT PRIMARY KEY,
                 project_id TEXT NOT NULL REFERENCES projects(id),
                 tenant_id TEXT NOT NULL,
-                kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction')),
+                kind TEXT NOT NULL CHECK (kind IN ('capture_preflight', 'sparse_reconstruction', 'object_tagging', 'object_tag_lifting')),
                 contract_version TEXT NOT NULL DEFAULT 'spatial-job.v1',
                 input_json TEXT NOT NULL DEFAULT '{}',
                 status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
@@ -201,9 +230,9 @@ def initialize_database() -> None:
                 updated_at TEXT NOT NULL
             )""")
             columns = "id,project_id,tenant_id,kind,contract_version,input_json,status,report_json,output_json,error_code,attempt_count,worker_id,started_at,finished_at,created_at,updated_at"
-            db.execute(f"INSERT INTO jobs_with_reconstruction ({columns}) SELECT {columns} FROM jobs")
+            db.execute(f"INSERT INTO jobs_with_lifting ({columns}) SELECT {columns} FROM jobs")
             db.execute("DROP TABLE jobs")
-            db.execute("ALTER TABLE jobs_with_reconstruction RENAME TO jobs")
+            db.execute("ALTER TABLE jobs_with_lifting RENAME TO jobs")
             db.execute("CREATE INDEX jobs_queue ON jobs(status, created_at)")
             db.execute("CREATE INDEX jobs_tenant_project ON jobs(tenant_id, project_id, created_at)")
             db.execute("PRAGMA foreign_keys = ON")

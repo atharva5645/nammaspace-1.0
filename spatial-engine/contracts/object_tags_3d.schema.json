@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nammaspace.example/contracts/object-tags-3d.v1.schema.json",
+  "title": "NammaSpace Object Tags 3D v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "source_tags_revision",
+    "coordinate_frame",
+    "metric",
+    "instances",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": { "const": "object-tags-3d.v1" },
+    "project_id": { "type": "string", "minLength": 1 },
+    "source_tags_revision": { "type": "integer", "minimum": 0 },
+    "coordinate_frame": { "type": "string", "minLength": 1 },
+    "metric": { "type": "boolean" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "reconstruction_job_id": { "type": ["string", "null"] },
+    "dense_refined": { "type": "boolean" },
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "center",
+          "box_min",
+          "box_max",
+          "confidence",
+          "supporting_views",
+          "single_view",
+          "source_detection_ids"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "center": { "$ref": "#/$defs/vec3" },
+          "box_min": { "$ref": "#/$defs/vec3" },
+          "box_max": { "$ref": "#/$defs/vec3" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "supporting_views": { "type": "integer", "minimum": 1 },
+          "single_view": { "type": "boolean" },
+          "source_detection_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "source_image_ids": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "point_count": { "type": "integer", "minimum": 1 },
+          "dimensions": { "$ref": "#/$defs/vec3" }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

@@ -1,0 +1,924 @@
+{
+  "schema_version": "object-tags-3d.v1",
+  "project_id": "playroom",
+  "source_tags_revision": 0,
+  "coordinate_frame": "colmap_leveled_splat_local",
+  "metric": false,
+  "generated_at": "2026-12-17T03:34:38.392782+00:00",
+  "reconstruction_job_id": null,
+  "dense_refined": false,
+  "instances": [
+    {
+      "id": "obj3d-0fc5ce46fd1e",
+      "label": "rug",
+      "center": [
+        -0.08151,
+        -0.60837,
+        -0.41556
+      ],
+      "box_min": [
+        -1.16545,
+        -1.50256,
+        -1.48181
+      ],
+      "box_max": [
+        1.47276,
+        0.11527,
+        0.36572
+      ],
+      "confidence": 0.95,
+      "supporting_views": 12,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-0787ad4db4c8",
+        "det-156611f284c4",
+        "det-22fe21383269",
+        "det-49feb218dde0",
+        "det-6ff8fd755320",
+        "det-75083e38c1af",
+        "det-889f2eb5dc45",
+        "det-a303ee337db8",
+        "det-ad8574e14d56",
+        "det-cb2edbc3a33b",
+        "det-e24cc565fd81",
+        "det-efb79576000f"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00036.jpg",
+        "frame_00072.jpg",
+        "frame_00078.jpg",
+        "frame_00084.jpg",
+        "frame_00090.jpg",
+        "frame_00096.jpg",
+        "frame_00102.jpg"
+      ],
+      "point_count": 9778
+    },
+    {
+      "id": "obj3d-4d0761dedd82",
+      "label": "desk",
+      "center": [
+        0.49502,
+        -0.04981,
+        -1.55014
+      ],
+      "box_min": [
+        -0.24256,
+        -0.93379,
+        -2.01252
+      ],
+      "box_max": [
+        1.19724,
+        0.48406,
+        -0.90846
+      ],
+      "confidence": 0.95,
+      "supporting_views": 9,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-398b90e0b4f0",
+        "det-4d622abba64f",
+        "det-5e49fcc930ed",
+        "det-6139ed9e2c46",
+        "det-8eaefebb9eb2",
+        "det-aa65d597401e",
+        "det-b4ea28c498b2",
+        "det-cd7d1b1019cf",
+        "det-e9a99510c8f1"
+      ],
+      "source_image_ids": [
+        "frame_00024.jpg",
+        "frame_00030.jpg",
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg",
+        "frame_00054.jpg",
+        "frame_00060.jpg",
+        "frame_00066.jpg",
+        "frame_00072.jpg"
+      ],
+      "point_count": 4788
+    },
+    {
+      "id": "obj3d-6aff86799474",
+      "label": "keyboard",
+      "center": [
+        0.57523,
+        0.26774,
+        -1.53292
+      ],
+      "box_min": [
+        0.36944,
+        0.1839,
+        -1.59974
+      ],
+      "box_max": [
+        0.7228,
+        0.36509,
+        -1.42397
+      ],
+      "confidence": 0.952,
+      "supporting_views": 9,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-4267ac7b5dda",
+        "det-4ed930706061",
+        "det-7d6453f86569",
+        "det-7d70ef3ce556",
+        "det-827f02ad4da0",
+        "det-b26afdcc048f",
+        "det-c759c5fd7c2c",
+        "det-c98e6a72304e",
+        "det-f6c2731ada56"
+      ],
+      "source_image_ids": [
+        "frame_00024.jpg",
+        "frame_00030.jpg",
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg",
+        "frame_00054.jpg",
+        "frame_00060.jpg",
+        "frame_00066.jpg",
+        "frame_00072.jpg"
+      ],
+      "point_count": 947
+    },
+    {
+      "id": "obj3d-8e849613e3f8",
+      "label": "beanbag",
+      "center": [
+        0.63472,
+        -0.7621,
+        -0.83842
+      ],
+      "box_min": [
+        0.11375,
+        -1.32534,
+        -1.71934
+      ],
+      "box_max": [
+        1.37235,
+        -0.38067,
+        -0.54587
+      ],
+      "confidence": 0.95,
+      "supporting_views": 9,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-062673950754",
+        "det-2503103b310f",
+        "det-7e5ff8cb001c",
+        "det-962374e9ab06",
+        "det-a2f3c7ed2941",
+        "det-a82804ad1ff3",
+        "det-b1a7c6d36654",
+        "det-b2e1b86a9129",
+        "det-d32d2cc8fde2"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00030.jpg",
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg",
+        "frame_00078.jpg",
+        "frame_00090.jpg"
+      ],
+      "point_count": 416
+    },
+    {
+      "id": "obj3d-f13415706297",
+      "label": "monitor",
+      "center": [
+        0.26953,
+        0.39441,
+        -1.53227
+      ],
+      "box_min": [
+        0.13877,
+        0.25453,
+        -1.75949
+      ],
+      "box_max": [
+        0.52612,
+        0.66339,
+        -1.42694
+      ],
+      "confidence": 0.95,
+      "supporting_views": 7,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-259e609cadb0",
+        "det-69846c5961d0",
+        "det-97bc8197ee00",
+        "det-a3b2f846a3a0",
+        "det-c30f15230962",
+        "det-e16e57aa0996",
+        "det-e759813fe730"
+      ],
+      "source_image_ids": [
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg",
+        "frame_00054.jpg",
+        "frame_00060.jpg",
+        "frame_00066.jpg",
+        "frame_00072.jpg"
+      ],
+      "point_count": 293
+    },
+    {
+      "id": "obj3d-ceee32b4c7e6",
+      "label": "bookshelf",
+      "center": [
+        -0.45352,
+        0.76102,
+        -1.54492
+      ],
+      "box_min": [
+        -0.99735,
+        0.26448,
+        -1.85294
+      ],
+      "box_max": [
+        0.00668,
+        1.2245,
+        -1.19637
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-0b49501b5ad9",
+        "det-1b5a4d9c5834",
+        "det-60470c8bb097",
+        "det-72b5af97c006",
+        "det-c26811cc0df8",
+        "det-cb2670cf4d8b",
+        "det-cdd4b6d25221",
+        "det-dab0e1cbfe3a"
+      ],
+      "source_image_ids": [
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg",
+        "frame_00054.jpg",
+        "frame_00060.jpg",
+        "frame_00066.jpg"
+      ],
+      "point_count": 9438
+    },
+    {
+      "id": "obj3d-3a60d43ca27a",
+      "label": "table",
+      "center": [
+        1.38932,
+        -0.72755,
+        -0.02755
+      ],
+      "box_min": [
+        1.10767,
+        -1.01717,
+        -0.29597
+      ],
+      "box_max": [
+        1.56743,
+        -0.37625,
+        0.37628
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-2481bd816247",
+        "det-6c929457777c",
+        "det-85f407a08f7d",
+        "det-9b7d6cc3512f",
+        "det-9d71d97eeefc",
+        "det-b67bb10842a4"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00030.jpg"
+      ],
+      "point_count": 2346
+    },
+    {
+      "id": "obj3d-f47789d0b11c",
+      "label": "toy",
+      "center": [
+        -0.86671,
+        -0.41565,
+        -0.1242
+      ],
+      "box_min": [
+        -0.9794,
+        -0.51129,
+        -0.23295
+      ],
+      "box_max": [
+        -0.7497,
+        -0.31963,
+        0.01203
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-1ac63c6a08b8",
+        "det-43acf0bb2231",
+        "det-5047c84ebb5d",
+        "det-6062f13d846d",
+        "det-907656bc0229",
+        "det-a7a3a66415c9",
+        "det-b08a158807d9",
+        "det-b36396182034",
+        "det-cf2f791ee110",
+        "det-e70b6b2f3510",
+        "det-f96814cd2606"
+      ],
+      "source_image_ids": [
+        "frame_00072.jpg",
+        "frame_00078.jpg",
+        "frame_00084.jpg",
+        "frame_00090.jpg",
+        "frame_00096.jpg",
+        "frame_00102.jpg"
+      ],
+      "point_count": 1445
+    },
+    {
+      "id": "obj3d-d3b0ed8ffc86",
+      "label": "toy",
+      "center": [
+        1.36954,
+        -0.49273,
+        -0.07787
+      ],
+      "box_min": [
+        1.29263,
+        -0.62877,
+        -0.21991
+      ],
+      "box_max": [
+        1.49029,
+        -0.38818,
+        0.03058
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-583df147f342",
+        "det-632701a3bd19",
+        "det-a708b9f27c8c",
+        "det-cdfc91c05a03",
+        "det-d45b8958f793",
+        "det-fb5d4a81a08a"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00030.jpg"
+      ],
+      "point_count": 685
+    },
+    {
+      "id": "obj3d-fcdcc29b6c81",
+      "label": "cushion",
+      "center": [
+        1.56117,
+        -0.93613,
+        -0.82118
+      ],
+      "box_min": [
+        1.43811,
+        -1.10887,
+        -1.0012
+      ],
+      "box_max": [
+        1.69343,
+        -0.77755,
+        -0.63433
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-0595eaab4d45",
+        "det-0fc3cae41e9d",
+        "det-3f3764026e58",
+        "det-7bea921b8326",
+        "det-982a8265b07c",
+        "det-a667cbd848fd",
+        "det-ab53c3b8f49e",
+        "det-c7fc9d15a608",
+        "det-d1de19deb66e",
+        "det-d90335095103"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00030.jpg"
+      ],
+      "point_count": 598
+    },
+    {
+      "id": "obj3d-1166116caa58",
+      "label": "toy",
+      "center": [
+        -0.1526,
+        -0.55467,
+        -0.95925
+      ],
+      "box_min": [
+        -0.21562,
+        -0.63918,
+        -1.02401
+      ],
+      "box_max": [
+        -0.10857,
+        -0.51924,
+        -0.91334
+      ],
+      "confidence": 0.917,
+      "supporting_views": 7,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-002519dc3bb2",
+        "det-1f76d5e7a3ff",
+        "det-4b5f1cef6ace",
+        "det-77a9bc35338a",
+        "det-83bb4179d978",
+        "det-843106ac54be",
+        "det-9c484b0ff07b",
+        "det-9e63de5b40a2",
+        "det-ac026928c9e4",
+        "det-ad35286db1bd",
+        "det-b74f575e4168",
+        "det-c151baf4e01a",
+        "det-d67fc0910d4e",
+        "det-df9e18fd03cc",
+        "det-e6a0b875aa0a",
+        "det-fcb5938f67cf"
+      ],
+      "source_image_ids": [
+        "frame_00036.jpg",
+        "frame_00072.jpg",
+        "frame_00078.jpg",
+        "frame_00084.jpg",
+        "frame_00090.jpg",
+        "frame_00096.jpg",
+        "frame_00102.jpg"
+      ],
+      "point_count": 86
+    },
+    {
+      "id": "obj3d-ff170e89da4e",
+      "label": "bookshelf",
+      "center": [
+        1.26189,
+        -0.32344,
+        -1.69692
+      ],
+      "box_min": [
+        0.95328,
+        -0.71508,
+        -2.02479
+      ],
+      "box_max": [
+        1.66626,
+        0.18557,
+        -1.35983
+      ],
+      "confidence": 0.95,
+      "supporting_views": 5,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-698d889e7dbc",
+        "det-873dd9f52544",
+        "det-9ac4f131ce35",
+        "det-efdad0fbdd8c",
+        "det-f9e73c96f9d0"
+      ],
+      "source_image_ids": [
+        "frame_00024.jpg",
+        "frame_00030.jpg",
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00048.jpg"
+      ],
+      "point_count": 5139
+    },
+    {
+      "id": "obj3d-014036e18c55",
+      "label": "abacus",
+      "center": [
+        1.51892,
+        -0.51886,
+        0.18539
+      ],
+      "box_min": [
+        1.42299,
+        -0.63332,
+        0.08126
+      ],
+      "box_max": [
+        1.60037,
+        -0.40655,
+        0.293
+      ],
+      "confidence": 0.95,
+      "supporting_views": 5,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-21721dd1f7d4",
+        "det-6f4dfa27c4d3",
+        "det-9b05ca49ada7",
+        "det-ac8c8642aef2",
+        "det-afd60984bdf0"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg"
+      ],
+      "point_count": 1061
+    },
+    {
+      "id": "obj3d-da544f51ba10",
+      "label": "curtain",
+      "center": [
+        1.60354,
+        -0.91486,
+        -1.19633
+      ],
+      "box_min": [
+        1.46001,
+        -1.10576,
+        -1.4607
+      ],
+      "box_max": [
+        1.82258,
+        -0.66019,
+        -0.77247
+      ],
+      "confidence": 0.95,
+      "supporting_views": 5,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-13bc3d4ddceb",
+        "det-82b5045f9a33",
+        "det-a82f187adeec",
+        "det-ec70041f7d33",
+        "det-fa16b2dd08d8"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg",
+        "frame_00024.jpg",
+        "frame_00030.jpg"
+      ],
+      "point_count": 402
+    },
+    {
+      "id": "obj3d-d315e270a5b4",
+      "label": "chair",
+      "center": [
+        0.19853,
+        -0.30794,
+        -1.63055
+      ],
+      "box_min": [
+        -0.12271,
+        -0.72039,
+        -1.88408
+      ],
+      "box_max": [
+        0.70563,
+        -0.02286,
+        -1.32807
+      ],
+      "confidence": 0.95,
+      "supporting_views": 5,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-5ad470e12adc",
+        "det-6bd4014e0bd4",
+        "det-c424b10d3d13",
+        "det-d3a83a836b90",
+        "det-ed8aacde5a1d"
+      ],
+      "source_image_ids": [
+        "frame_00036.jpg",
+        "frame_00048.jpg",
+        "frame_00054.jpg",
+        "frame_00060.jpg",
+        "frame_00066.jpg"
+      ],
+      "point_count": 358
+    },
+    {
+      "id": "obj3d-de65be10e596",
+      "label": "chair",
+      "center": [
+        1.35555,
+        -0.85721,
+        -0.15203
+      ],
+      "box_min": [
+        0.88659,
+        -1.33612,
+        -0.65064
+      ],
+      "box_max": [
+        1.75755,
+        -0.40096,
+        0.3537
+      ],
+      "confidence": 0.95,
+      "supporting_views": 4,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-00f6d2db18bd",
+        "det-358bc4c078a4",
+        "det-77bb5a1b05d9",
+        "det-7891ad6d1f8d",
+        "det-8448f6916555",
+        "det-9552c74f126a",
+        "det-b0f4888b4877",
+        "det-e5fe6e5755b5"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg",
+        "frame_00018.jpg"
+      ],
+      "point_count": 568
+    },
+    {
+      "id": "obj3d-d78c1830cdfe",
+      "label": "pillow",
+      "center": [
+        0.03263,
+        -0.6143,
+        -1.36898
+      ],
+      "box_min": [
+        -0.21342,
+        -0.78354,
+        -1.58995
+      ],
+      "box_max": [
+        0.22918,
+        -0.4287,
+        -1.23161
+      ],
+      "confidence": 0.95,
+      "supporting_views": 6,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-1d23de68ac41",
+        "det-249c7f688cb4",
+        "det-81c91051183d",
+        "det-85ca1799226c",
+        "det-eaeeedd5fbbd",
+        "det-f5a57d7e1925"
+      ],
+      "source_image_ids": [
+        "frame_00024.jpg",
+        "frame_00030.jpg",
+        "frame_00036.jpg",
+        "frame_00042.jpg",
+        "frame_00072.jpg",
+        "frame_00078.jpg"
+      ],
+      "point_count": 348
+    },
+    {
+      "id": "obj3d-923150c20ae4",
+      "label": "cabinet",
+      "center": [
+        -0.98011,
+        -0.25134,
+        -0.95172
+      ],
+      "box_min": [
+        -1.89882,
+        -0.86202,
+        -1.806
+      ],
+      "box_max": [
+        0.21269,
+        1.17241,
+        -0.11499
+      ],
+      "confidence": 0.95,
+      "supporting_views": 3,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-3306f7eb50e2",
+        "det-4e8f0352b760",
+        "det-65c694c0a604",
+        "det-b7c1e3ae64f7"
+      ],
+      "source_image_ids": [
+        "frame_00072.jpg",
+        "frame_00078.jpg",
+        "frame_00102.jpg"
+      ],
+      "point_count": 810
+    },
+    {
+      "id": "obj3d-2c5ef0b6ae46",
+      "label": "chair",
+      "center": [
+        -1.45036,
+        -0.15435,
+        0.13547
+      ],
+      "box_min": [
+        -1.84793,
+        -0.44191,
+        -0.11827
+      ],
+      "box_max": [
+        -1.22964,
+        0.27512,
+        0.66433
+      ],
+      "confidence": 0.95,
+      "supporting_views": 3,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-49121763bdf5",
+        "det-f9cc0e594846",
+        "det-ff29ad68f82b"
+      ],
+      "source_image_ids": [
+        "frame_00072.jpg",
+        "frame_00078.jpg",
+        "frame_00096.jpg"
+      ],
+      "point_count": 581
+    },
+    {
+      "id": "obj3d-e016b050f9f4",
+      "label": "toy_box",
+      "center": [
+        1.29355,
+        -0.77638,
+        0.50566
+      ],
+      "box_min": [
+        1.09704,
+        -0.91136,
+        0.35992
+      ],
+      "box_max": [
+        1.49801,
+        -0.59778,
+        0.65615
+      ],
+      "confidence": 0.95,
+      "supporting_views": 3,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-32e7d612148e",
+        "det-bda894c9032f",
+        "det-d2b240abb68d"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg"
+      ],
+      "point_count": 427
+    },
+    {
+      "id": "obj3d-ce8ad746837a",
+      "label": "toy",
+      "center": [
+        0.32207,
+        -0.74591,
+        -0.66385
+      ],
+      "box_min": [
+        0.25875,
+        -0.79572,
+        -0.72645
+      ],
+      "box_max": [
+        0.38254,
+        -0.6903,
+        -0.60625
+      ],
+      "confidence": 0.95,
+      "supporting_views": 3,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-1f6547d6fa40",
+        "det-44625ae83c9e",
+        "det-ae70b93d72f3"
+      ],
+      "source_image_ids": [
+        "frame_00078.jpg",
+        "frame_00084.jpg",
+        "frame_00090.jpg"
+      ],
+      "point_count": 371
+    },
+    {
+      "id": "obj3d-276787ffadfa",
+      "label": "toy",
+      "center": [
+        1.025,
+        -0.84494,
+        0.55897
+      ],
+      "box_min": [
+        0.95799,
+        -0.95673,
+        0.45743
+      ],
+      "box_max": [
+        1.10862,
+        -0.75522,
+        0.68067
+      ],
+      "confidence": 0.937,
+      "supporting_views": 3,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-3505ccbad672",
+        "det-5f70615e616a",
+        "det-a324f6582021"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg",
+        "frame_00012.jpg"
+      ],
+      "point_count": 237
+    },
+    {
+      "id": "obj3d-553f82c09940",
+      "label": "door",
+      "center": [
+        1.19499,
+        -0.97864,
+        1.53387
+      ],
+      "box_min": [
+        0.93403,
+        -1.03265,
+        1.37153
+      ],
+      "box_max": [
+        1.27354,
+        -0.6902,
+        1.66099
+      ],
+      "confidence": 0.83,
+      "supporting_views": 2,
+      "single_view": false,
+      "source_detection_ids": [
+        "det-07f509684bf2",
+        "det-7d24b8b00315",
+        "det-bcddaaaadbca",
+        "det-d6fbd9ef377e"
+      ],
+      "source_image_ids": [
+        "frame_00000.jpg",
+        "frame_00006.jpg"
+      ],
+      "point_count": 32
+    }
+  ],
+  "warnings": [
+    "Insufficient 3D points (<8) for 'door' (det-c52e83f07d3d) in frame_00018.jpg.",
+    "Insufficient 3D points (<8) for 'beanbag' (det-3ac28ee758a8) in frame_00084.jpg."
+  ]
+}

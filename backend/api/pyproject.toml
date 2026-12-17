@@ -13,7 +13,9 @@ dependencies = [
   "pydantic-settings>=2.5,<3",
   "PyJWT[crypto]>=2.9,<3",
   "Pillow>=10.4,<12",
-  "pillow-heif>=0.18,<2"
+  "pillow-heif>=0.18,<2",
+  "jsonschema>=4.23,<5",
+  "google-genai>=1.0,<5"
 ]
 
 [tool.setuptools.packages.find]

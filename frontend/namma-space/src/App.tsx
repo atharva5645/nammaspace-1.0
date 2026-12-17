@@ -14,6 +14,31 @@ import { decodeNavGrid } from './navigation/navGrid';
 import type { NavGrid, NavGridJson } from './navigation/navGrid';
 import { planRoute, worldToFloorMap } from './navigation/routePlanner';
 import type { FloorMapTransform, NavigationPolygon, RouteNavigationConfig, SceneTransform, Vec3Tuple, VenuePoi } from './types/scene';
+import type { ObjectTag3DInstance, ObjectTags3DDocument } from './services/intakeApi';
+import { colorForLabel } from './workbench/tagColors';
+
+type DemoLabelEdits = { hiddenIds: string[]; added: ObjectTag3DInstance[] };
+const EMPTY_LABEL_EDITS: DemoLabelEdits = { hiddenIds: [], added: [] };
+const demoLabelEditsKey = (sceneId: string) => `nammaspace:demo-label-edits-v1:${sceneId}`;
+
+function readDemoLabelEdits(sceneId: string): DemoLabelEdits {
+    try {
+        const raw = localStorage.getItem(demoLabelEditsKey(sceneId));
+        if (!raw) return EMPTY_LABEL_EDITS;
+        const parsed = JSON.parse(raw) as Partial<DemoLabelEdits> & { deletedIds?: unknown };
+        const rawHidden = Array.isArray(parsed.hiddenIds)
+            ? parsed.hiddenIds
+            : Array.isArray(parsed.deletedIds)
+                ? parsed.deletedIds
+                : [];
+        return {
+            hiddenIds: rawHidden.filter((id): id is string => typeof id === 'string'),
+            added: Array.isArray(parsed.added) ? parsed.added : []
+        };
+    } catch {
+        return EMPTY_LABEL_EDITS;
+    }
+}
 
 export interface ExistingViewerProps {
     onBackToWorkbench?: () => void;
@@ -26,8 +51,10 @@ function readOutlineColors(): Record<string, string> {
     try {
         const legacy: unknown = JSON.parse(localStorage.getItem(legacyPlayroomColorKey) || '{}');
         const current: unknown = JSON.parse(localStorage.getItem(outlineColorStorageKey) || '{}');
-        const saved = { ...(legacy && typeof legacy === 'object' && !Array.isArray(legacy) ? legacy : {}),
-            ...(current && typeof current === 'object' && !Array.isArray(current) ? current : {}) };
+        const saved = {
+            ...(legacy && typeof legacy === 'object' && !Array.isArray(legacy) ? legacy : {}),
+            ...(current && typeof current === 'object' && !Array.isArray(current) ? current : {})
+        };
         return Object.fromEntries(Object.entries(saved).filter(([, color]) =>
             typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))) as Record<string, string>;
     } catch { return {}; }
@@ -122,6 +149,108 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             : displayedScene.pois
     }), [displayedScene, draftPois, runtimeNavigation]);
     const [poiPickMode, setPoiPickMode] = useState(false);
+    const [baseSceneLabels, setBaseSceneLabels] = useState<ObjectTags3DDocument | null>(null);
+    const [labelEdits, setLabelEdits] = useState<DemoLabelEdits>(() => readDemoLabelEdits(scene.id));
+    const [labelPickMode, setLabelPickMode] = useState(false);
+    const [labelPickDistance, setLabelPickDistance] = useState(2);
+    const [labelPickClearSignal, setLabelPickClearSignal] = useState(0);
+    const [pickedLabelPos, setPickedLabelPos] = useState<Vec3Tuple | null>(null);
+    const [newLabelName, setNewLabelName] = useState('');
+    const [highlightedLabelId, setHighlightedLabelId] = useState<string | null>(null);
+    const [labelMenuOpen, setLabelMenuOpen] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        setLabelEdits(readDemoLabelEdits(scene.id));
+        setHighlightedLabelId(null);
+        setLabelMenuOpen(false);
+        void fetch(`/scenes/${encodeURIComponent(scene.id)}/labels.json`)
+            .then(async (resp) => (resp.ok ? (await resp.json() as ObjectTags3DDocument) : null))
+            .catch(() => null)
+            .then((doc) => {
+                if (!cancelled) setBaseSceneLabels(doc?.schema_version === 'object-tags-3d.v1' ? doc : null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [scene.id]);
+
+    const allSceneInstances = useMemo<ObjectTag3DInstance[]>(
+        () => [...(baseSceneLabels?.instances ?? []), ...labelEdits.added],
+        [baseSceneLabels, labelEdits.added]
+    );
+
+    const hiddenLabelIds = useMemo(() => new Set(labelEdits.hiddenIds), [labelEdits.hiddenIds]);
+
+    const sceneLabels = useMemo<ObjectTags3DDocument | null>(() => {
+        const visible = allSceneInstances.filter((inst) => !hiddenLabelIds.has(inst.id));
+        if (!baseSceneLabels && allSceneInstances.length === 0) return null;
+        return {
+            schema_version: 'object-tags-3d.v1',
+            project_id: baseSceneLabels?.project_id ?? scene.id,
+            source_tags_revision: baseSceneLabels?.source_tags_revision ?? 1,
+            coordinate_frame: baseSceneLabels?.coordinate_frame ?? 'colmap_leveled_splat_local',
+            metric: baseSceneLabels?.metric ?? false,
+            instances: visible,
+            warnings: baseSceneLabels?.warnings ?? []
+        };
+    }, [allSceneInstances, baseSceneLabels, hiddenLabelIds, scene.id]);
+
+    const saveEdits = useCallback((next: DemoLabelEdits) => {
+        setLabelEdits(next);
+        try {
+            if (next.hiddenIds.length === 0 && next.added.length === 0) {
+                localStorage.removeItem(demoLabelEditsKey(scene.id));
+            } else {
+                localStorage.setItem(demoLabelEditsKey(scene.id), JSON.stringify(next));
+            }
+        } catch {
+            // Ignore storage quota errors in restricted/incognito browsers.
+        }
+    }, [scene.id]);
+
+    const handleToggleLabelVisibility = useCallback((labelId: string) => {
+        const isHidden = labelEdits.hiddenIds.includes(labelId);
+        const nextHidden = isHidden
+            ? labelEdits.hiddenIds.filter((id) => id !== labelId)
+            : [...labelEdits.hiddenIds, labelId];
+        if (!isHidden && highlightedLabelId === labelId) {
+            setHighlightedLabelId(null);
+        }
+        saveEdits({ ...labelEdits, hiddenIds: nextHidden });
+    }, [highlightedLabelId, labelEdits, saveEdits]);
+
+    const handleAddSceneLabel = useCallback(() => {
+        const cleanName = newLabelName.trim().toLowerCase().replace(/\s+/g, '_');
+        if (!cleanName || !pickedLabelPos) return;
+        const manualId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? `obj3d-manual-${crypto.randomUUID().slice(0, 8)}`
+            : `obj3d-manual-${Date.now().toString(36)}`;
+        const [x, y, z] = pickedLabelPos;
+        const round3 = (n: number) => Math.round(n * 1000) / 1000;
+        const entry: ObjectTag3DInstance = {
+            id: manualId,
+            label: cleanName,
+            center: [round3(x), round3(y), round3(z)],
+            box_min: [round3(x - 0.15), round3(y - 0.15), round3(z - 0.15)],
+            box_max: [round3(x + 0.15), round3(y + 0.15), round3(z + 0.15)],
+            confidence: 1.0,
+            supporting_views: 1,
+            single_view: false,
+            source_detection_ids: [manualId]
+        };
+        saveEdits({ ...labelEdits, added: [...labelEdits.added, entry] });
+        setNewLabelName('');
+        setPickedLabelPos(null);
+        setLabelPickMode(false);
+        setLabelPickClearSignal((prev) => prev + 1);
+    }, [labelEdits, newLabelName, pickedLabelPos, saveEdits]);
+
+    const handleResetSceneLabels = useCallback(() => {
+        saveEdits(EMPTY_LABEL_EDITS);
+        setPickedLabelPos(null);
+        setLabelPickClearSignal((prev) => prev + 1);
+    }, [saveEdits]);
     const [poiPickDistance, setPoiPickDistance] = useState(2);
     const [poiPickPosition, setPoiPickPosition] = useState<Vec3Tuple | null>(null);
     const updateCalibrationMap = useCallback((map: FloorMapTransform | null) => setCalibrationMap(map), []);
@@ -169,6 +298,10 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
             setCalibrationActive(false);
             setPoiPickMode(false);
             setPoiPickPosition(null);
+            setLabelPickMode(false);
+            setPickedLabelPos(null);
+            setNewLabelName('');
+            setLabelPickClearSignal((prev) => prev + 1);
             setRetryKey((prev) => prev + 1);
 
             if (updateUrl) {
@@ -253,6 +386,14 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
         }
     }, []);
 
+    const goToWorkbench = useCallback(() => {
+        if (onBackToWorkbench) {
+            onBackToWorkbench();
+        } else {
+            window.location.assign('/');
+        }
+    }, [onBackToWorkbench]);
+
     const stopNavigation = useCallback(() => {
         setRouteWorldPoints([]);
         setRouteSummary(null);
@@ -310,6 +451,12 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
                 key={`${activeSceneId}-${retryKey}`}
                 scene={viewerScene}
                 navGrid={navGrid}
+                sceneLabels={sceneLabels}
+                labelPickMode={labelPickMode}
+                labelPickDistance={labelPickDistance}
+                labelPickClearSignal={labelPickClearSignal}
+                onLabelPick={setPickedLabelPos}
+                highlightedLabelId={highlightedLabelId}
                 selectedPoiId={selectedPoi?.id ?? null}
                 selectedOutlineColor={selectedOutlineColor}
                 onSelectPoi={handleSelectPoi}
@@ -328,7 +475,7 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
 
             {/* Minimal HUD overlay */}
             <NavigationBar
-                onBackToWorkbench={onBackToWorkbench}
+                onBackToWorkbench={goToWorkbench}
                 onToggleEditor={toggleEditor}
                 isEditorOpen={isEditorOpen}
                 onReset={handleReset}
@@ -383,6 +530,157 @@ export const App: React.FC<ExistingViewerProps> = ({ onBackToWorkbench }) => {
 
             {/* Up/down buttons, available in every scene */}
             {!isLoading && !error && <VerticalControls />}
+
+            {/* Bottom-right corner box to add a custom object name at any 3D point */}
+            {!isLoading && !error && (
+                <aside className="ns-corner-label-box" aria-label="Object names in scene" onPointerDown={(e) => e.stopPropagation()}>
+                    <div className="ns-corner-label-head">
+                        <span>
+                            Object names ({sceneLabels?.instances.length ?? 0}
+                            {labelEdits.hiddenIds.length > 0 ? `/${allSceneInstances.length}` : ''})
+                        </span>
+                        {(labelEdits.hiddenIds.length > 0 || labelEdits.added.length > 0) && (
+                            <button type="button" className="ns-corner-label-reset" onClick={handleResetSceneLabels}>
+                                Reset
+                            </button>
+                        )}
+                    </div>
+                    {allSceneInstances.length > 0 && (
+                        <div className="ns-corner-dropdown">
+                            <button
+                                type="button"
+                                className={`ns-corner-dropdown-trigger ${labelMenuOpen ? 'open' : ''}`}
+                                aria-expanded={labelMenuOpen}
+                                onClick={() => {
+                                    if (document.pointerLockElement) document.exitPointerLock();
+                                    setLabelMenuOpen((open) => !open);
+                                }}
+                            >
+                                <span>
+                                    Select object ({allSceneInstances.length}
+                                    {labelEdits.hiddenIds.length > 0 ? `, ${labelEdits.hiddenIds.length} hidden` : ''})
+                                </span>
+                                <span>{labelMenuOpen ? '▴' : '▾'}</span>
+                            </button>
+                            {labelMenuOpen && (
+                                <div
+                                    className="ns-corner-dropdown-menu"
+                                    role="listbox"
+                                    aria-label="All scene objects"
+                                    onMouseLeave={() => setHighlightedLabelId(null)}
+                                >
+                                    {allSceneInstances.map((inst) => {
+                                        const isHidden = hiddenLabelIds.has(inst.id);
+                                        const isHighlighted = highlightedLabelId === inst.id;
+                                        return (
+                                            <div
+                                                key={inst.id}
+                                                role="option"
+                                                aria-selected={isHighlighted}
+                                                className={`ns-corner-dropdown-item ${isHighlighted ? 'highlighted' : ''} ${isHidden ? 'hidden-item' : ''}`}
+                                                onMouseEnter={() => setHighlightedLabelId(isHidden ? null : inst.id)}
+                                                onFocus={() => setHighlightedLabelId(isHidden ? null : inst.id)}
+                                            >
+                                                <span className="ns-corner-item-main">
+                                                    <span className="ns-demo-tag-dot" style={{ backgroundColor: colorForLabel(inst.label) }} />
+                                                    <span className="ns-corner-item-name">{inst.label.replaceAll('_', ' ')}</span>
+                                                    {isHidden && <span className="ns-corner-item-badge">Hidden</span>}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className={`ns-corner-item-toggle ${isHidden ? 'show' : 'hide'}`}
+                                                    onClick={() => handleToggleLabelVisibility(inst.id)}
+                                                    title={isHidden ? 'Show object name in 3D view' : 'Hide object name from 3D view'}
+                                                >
+                                                    {isHidden ? 'Show' : 'Hide'}
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    <div className="ns-corner-label-actions">
+                        <button
+                            type="button"
+                            className={`ns-corner-pick-btn ${labelPickMode ? 'active' : ''}`}
+                            onClick={() => {
+                                if (!labelPickMode && document.pointerLockElement) document.exitPointerLock();
+                                setLabelPickMode((open) => !open);
+                                setPickedLabelPos(null);
+                                setLabelPickClearSignal((prev) => prev + 1);
+                            }}
+                        >
+                            {labelPickMode ? 'Cancel pick' : '+ Pick 3D point'}
+                        </button>
+                        {labelPickMode && (
+                            <span className="ns-corner-pick-hint">
+                                {pickedLabelPos
+                                    ? `Point (${pickedLabelPos.map((n) => n.toFixed(2)).join(', ')})`
+                                    : 'Click anywhere in room'}
+                            </span>
+                        )}
+                    </div>
+                    {labelPickMode && (
+                        <>
+                            <label className="ns-corner-depth">
+                                Depth {labelPickDistance.toFixed(1)}m
+                                <input
+                                    type="range"
+                                    min={0.4}
+                                    max={6.0}
+                                    step={0.1}
+                                    value={labelPickDistance}
+                                    onChange={(e) => setLabelPickDistance(Number(e.target.value))}
+                                />
+                            </label>
+                            <div className="ns-corner-input-row">
+                                <input
+                                    type="text"
+                                    className="ns-corner-name-input"
+                                    list="ns-demo-label-suggestions"
+                                    placeholder="Object name (chair, lamp...)"
+                                    value={newLabelName}
+                                    onChange={(e) => setNewLabelName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleAddSceneLabel();
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    className="ns-corner-save-btn"
+                                    disabled={!pickedLabelPos || !newLabelName.trim()}
+                                    onClick={handleAddSceneLabel}
+                                >
+                                    Add
+                                </button>
+                            </div>
+                            <datalist id="ns-demo-label-suggestions">
+                                <option value="chair" />
+                                <option value="table" />
+                                <option value="desk" />
+                                <option value="sofa" />
+                                <option value="bed" />
+                                <option value="cupboard" />
+                                <option value="bookshelf" />
+                                <option value="cabinet" />
+                                <option value="door" />
+                                <option value="window" />
+                                <option value="tv" />
+                                <option value="monitor" />
+                                <option value="beanbag" />
+                                <option value="cushion" />
+                                <option value="pillow" />
+                                <option value="curtain" />
+                                <option value="rug" />
+                                <option value="lamp" />
+                                <option value="toy" />
+                            </datalist>
+                        </>
+                    )}
+                </aside>
+            )}
 
             {/* Subtle "Click to explore" navigation hint */}
             {!isLoading && !error && !isPointerLocked && (

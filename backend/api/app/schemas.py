@@ -48,6 +48,7 @@ class ProjectCreate(BaseModel):
     ceiling_height: float | None = Field(default=None, gt=0, le=100)
     sop_version: Literal["capture-v1"] = "capture-v1"
     sop_acknowledgments: list[Literal["overlap", "corners_openings", "steady_lighting"]] = Field(min_length=3, max_length=3)
+    external_vision_opt_in: bool = False
 
     @field_validator("project_name", "room_name", "anchor_name", "anchor_start_label", "anchor_end_label")
     @classmethod
@@ -131,6 +132,7 @@ class ProjectResponse(BaseModel):
     room_width: float | None = None
     openings: list[OpeningInput] = Field(default_factory=list)
     ceiling_height: float | None
+    external_vision_opt_in: bool = False
     created_at: str
 
 
@@ -171,3 +173,84 @@ class ProjectListItem(BaseModel):
     image_count: int
     evidence_count: int
     latest_job_status: str | None = None
+
+
+class TaggingJobCreate(BaseModel):
+    external_vision_opt_in: bool | None = None
+
+
+class ObjectTagDetectionInput(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    canonical_label: str = Field(min_length=1, max_length=80)
+    raw_label: str = Field(min_length=1, max_length=120)
+    bbox_norm: list[float] = Field(min_length=4, max_length=4)
+    polygon_norm: list[list[float]] | None = None
+    model_confidence: float | None = Field(default=None, ge=0, le=1)
+    confidence: float = Field(ge=0, le=1)
+    source: Literal["gemini", "mock", "sam3", "manual"]
+    status: Literal["proposed", "accepted", "edited"]
+
+    @field_validator("canonical_label", "raw_label")
+    @classmethod
+    def clean_label(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Tag label must not be empty")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_box_bounds(self):
+        x0, y0, x1, y1 = self.bbox_norm
+        if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+            raise ValueError("bbox_norm must be [x0, y0, x1, y1] within [0, 1] with x0 < x1 and y0 < y1")
+        if self.polygon_norm is not None:
+            if len(self.polygon_norm) < 3:
+                raise ValueError("polygon_norm must have at least 3 points")
+            for pt in self.polygon_norm:
+                if len(pt) != 2 or not (0.0 <= pt[0] <= 1.0 and 0.0 <= pt[1] <= 1.0):
+                    raise ValueError("polygon_norm points must be [x, y] within [0, 1]")
+        return self
+
+
+class ObjectTagImageInput(BaseModel):
+    image_id: str = Field(min_length=1, max_length=120)
+    upload_id: str | None = Field(default=None, min_length=1, max_length=120)
+    filename: str = Field(min_length=1, max_length=255)
+    side: Literal["side1", "side2", "side3", "side4"] | None = None
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+    detections: list[ObjectTagDetectionInput] = Field(default_factory=list, max_length=200)
+
+
+class ObjectTagRevisionInput(BaseModel):
+    parent_revision: int | None = Field(default=None, ge=0)
+    review_state: Literal["needs_review", "reviewed", "approved"] = "reviewed"
+    images: list[ObjectTagImageInput] = Field(max_length=200)
+
+
+class ObjectTagsWorkspaceResponse(BaseModel):
+    project_id: str
+    revision: int
+    parent_revision: int | None = None
+    review_state: Literal["none", "proposed", "needs_review", "reviewed", "approved"]
+    external_vision_opt_in: bool
+    preflight_completed: bool
+    tagger_backend: str
+    requires_external_opt_in: bool
+    vocabulary: list[str]
+    latest_job: JobResponse | None = None
+    document: dict | None = None
+
+
+class ObjectTags3DWorkspaceResponse(BaseModel):
+    project_id: str
+    ready_for_lifting: bool
+    has_reconstruction: bool
+    has_object_tags: bool
+    latest_tags_revision: int
+    reconstruction_job_id: str | None = None
+    surface_available: bool = False
+    sparse_available: bool = False
+    latest_job: JobResponse | None = None
+    document: dict | None = None

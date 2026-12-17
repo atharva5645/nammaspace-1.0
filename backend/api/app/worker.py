@@ -13,7 +13,7 @@ def main():
     migrated = migrate_legacy_queued_jobs()
     if migrated:
         print(f"Upgraded {migrated} queued job(s) to spatial-job.v1.", flush=True)
-    print("NammaSpace spatial job worker started; registered handlers: capture_preflight, sparse_reconstruction.", flush=True)
+    print("NammaSpace spatial job worker started; registered handlers: capture_preflight, sparse_reconstruction, object_tagging, object_tag_lifting.", flush=True)
     while True:
         if not process_one_job():
             time.sleep(delay)

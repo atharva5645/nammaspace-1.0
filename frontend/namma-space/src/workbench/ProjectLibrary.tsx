@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { addPhotosAndRefreshPreflight, downloadSpatialArtifact, getSavedProject, getSavedProjects, getSpatialJob, getWireframeDraft, saveWireframeDraft, submitSparseReconstruction, type OpeningInput, type SavedProject, type SavedProjectWorkspace, type SpatialJob, type WireframeDraft } from '../services/intakeApi';
+import { LiftedTagsSection } from './LiftedTagsSection';
+import { ObjectTagsPanel } from './ObjectTagsPanel';
 import './project-library.css';
 import './wireframe-draft.css';
 
@@ -23,6 +25,8 @@ export function ProjectLibrary({ onClose }: { onClose: () => void }) {
     const [draftOpenings, setDraftOpenings] = useState<OpeningInput[] | null>(null);
     const [reconstructionBusy, setReconstructionBusy] = useState(false);
     const [addingPhotos, setAddingPhotos] = useState(false);
+    const [tagsRefreshKey, setTagsRefreshKey] = useState(0);
+    const tagsPanelRef = useRef<HTMLDivElement>(null);
     const photoInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -141,6 +145,8 @@ export function ProjectLibrary({ onClose }: { onClose: () => void }) {
                     {selected.latest_job?.kind === 'sparse_reconstruction' && selected.latest_job.status === 'failed' && ['sfm_mapper_failed', 'sfm_reject'].includes(selected.latest_job.error_code || '') && <section className="ns-library-status-card"><strong>Improve photo overlap</strong><p>Take several extra photos while moving slowly between the four sides. Keep the same corners or objects visible in neighboring photos. Repeating the same view will not add useful coverage.</p><input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={(event) => void addMorePhotos(Array.from(event.currentTarget.files || []))} /><button type="button" className="ns-primary-button" onClick={() => photoInputRef.current?.click()} disabled={addingPhotos}>{addingPhotos ? 'Uploading and checking…' : 'Add overlapping photos'}</button></section>}
                     <div className="ns-library-facts"><span>Scale anchor</span><strong>{selected.anchor_name} · {selected.known_distance} {selected.units}</strong><span>Endpoints</span><strong>{selected.anchor_start_label} ↔ {selected.anchor_end_label} · Side {selected.anchor_view_side.slice(-1)}</strong><span>Room dimensions</span><strong>{selected.room_length || selected.room_width ? `${selected.room_length || '—'} × ${selected.room_width || '—'} ${selected.units}` : 'Not provided'}</strong><span>Openings</span><strong>{selected.openings.length ? selected.openings.map((opening) => opening.label).join(', ') : 'None listed'}</strong></div>
                     {selected.room_length && selected.room_width && selected.ceiling_height && <div className="ns-draft-action"><div><strong>Dimension-driven wireframe draft</strong><small>Uses your room dimensions and rectangular outline assumption. Review it before relying on it.</small></div><button type="button" className="ns-primary-button" onClick={() => void showDimensionedDraft()} disabled={wireframeLoading}>{wireframeLoading ? 'Building…' : wireframe ? 'Refresh draft' : 'Create 3D draft'}</button></div>}
+                    <div ref={tagsPanelRef}><ObjectTagsPanel projectId={selected.project_id} preflightReady={Boolean(selected.uploads.some((u) => u.category === 'room_image' && u.status === 'complete'))} onTagsUpdated={() => setTagsRefreshKey((k) => k + 1)} /></div>
+                    <LiftedTagsSection projectId={selected.project_id} refreshSignal={tagsRefreshKey + (selected.latest_job?.status === 'completed' ? 1000 : 0)} onReview2D={() => tagsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
                     {error && <div className="ns-submit-error" role="alert">{error}</div>}
                     {wireframe && <section className="ns-wireframe-draft-card">
                         <div className="ns-wireframe-draft-header"><strong>Provisional wireframe · needs review</strong><span>{wireframe.revision ? `Revision ${wireframe.revision}` : 'Unsaved draft'} · {wireframe.metrics.constraintsFailed} constraint issues · {Math.round(wireframe.metrics.coverage * 100)}% image coverage</span></div>

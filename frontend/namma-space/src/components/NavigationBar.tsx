@@ -97,15 +97,16 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                 {onBackToWorkbench && (
                     <button
                         type="button"
-                        className="ns-hud-btn ns-back-to-workbench"
+                        className="ns-editor-mode-btn ns-back-to-workbench"
                         onClick={onBackToWorkbench}
-                        title="Back to project setup"
-                        aria-label="Back to project setup"
+                        title="Tag objects in your own room"
+                        aria-label="Tag objects in your own room"
                     >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M19 12H5" />
                             <path d="m12 19-7-7 7-7" />
                         </svg>
+                        <span>Tag objects in your own room</span>
                     </button>
                 )}
                 {onReset && (

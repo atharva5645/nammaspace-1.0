@@ -8,7 +8,7 @@
   "properties": {
     "result_version": { "const": "spatial-result.v1" },
     "job_id": { "type": "string", "format": "uuid" },
-    "job_type": { "enum": ["capture_preflight"] },
+    "job_type": { "enum": ["capture_preflight", "sparse_reconstruction", "object_tagging", "object_tag_lifting"] },
     "status": { "const": "succeeded" },
     "output": { "type": "object" },
     "artifacts": { "type": "array", "items": { "type": "object" } }

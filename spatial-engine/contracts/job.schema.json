@@ -8,9 +8,23 @@
   "properties": {
     "contract_version": { "const": "spatial-job.v1" },
     "job_id": { "type": "string", "format": "uuid" },
-    "job_type": { "enum": ["capture_preflight"] },
+    "job_type": { "enum": ["capture_preflight", "sparse_reconstruction", "object_tagging", "object_tag_lifting"] },
     "tenant_id": { "type": "string", "minLength": 1 },
     "project_id": { "type": "string", "format": "uuid" },
+    "lifting": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reconstruction_job_id", "source_tags_revision"],
+          "properties": {
+            "reconstruction_job_id": { "type": "string", "minLength": 1 },
+            "source_tags_revision": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
     "input": {
       "type": "object",
       "additionalProperties": false,
@@ -54,6 +68,7 @@
               }
             },
             "ceiling_height": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            "external_vision_opt_in": { "type": "boolean" },
             "sop_version": { "type": "string" },
             "sop_acknowledgments": { "type": "array", "items": { "type": "string" } }
           }
