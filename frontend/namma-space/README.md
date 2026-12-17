@@ -66,18 +66,34 @@ By default, the viewer loads a sample splat asset. To render your own capture:
 
 ## 💻 AR Navigation on a Laptop
 
-Carry the laptop through the real space, and it leads you to the place you pick. Its camera picture shows where you are, so there is no start point to set and no phone involved.
+Carry the laptop through the real space and ask where you want to go. The camera works out where you are from what it sees, so there is nothing to set up: no start point to pick, no landmark to aim at, and no phone involved.
 
 1. Run `npm run locate` and leave it open. It compares the camera picture with the 3D scene, on this computer only.
-2. Run `npm run dev` and open `http://localhost:5173/?view=ar&scene=<id>`, or choose **AR navigation** in the viewer.
-3. Pick a place, say where the camera points, and start. Keep the screen upright, with walls, doors or seats in the camera's view.
+2. Run `npm run dev` and open `http://localhost:5173/?view=ar&scene=auditorium`, or choose **AR navigation** in the viewer.
+3. Press **Start the camera**. Keep the screen upright, with walls, doors or seats in the camera's view.
+4. Ask for a place by voice or by typing. Arrows lead the way and the answer is read aloud.
 
-| Camera points | What you see |
+### Asking for a place
+
+Questions about getting around are answered from the map on this computer, with no network call:
+
+| You ask | What happens |
 | :--- | :--- |
-| At you (built-in webcam) | The 3D scene ahead of you, moving as you walk, with arrows |
-| Where you walk (USB webcam) | The live camera picture, with arrows on it |
+| “Take me to the stage” | Routes there and shows the arrows |
+| “Where is the nearest exit?” | Picks the exit you reach soonest from where you stand |
+| “How far is the control room?” | Answers the walking distance and which side it is on |
+| “I need a fire extinguisher” | Finds the kind of place, without its name |
+| “What’s around me?” | Names the three closest places and their distances |
 
-Each scene needs a position map. Build it once after publishing, from the repository root: `.venv/Scripts/python pipeline/locate/build_map.py --scene <id>`. It takes about 4 minutes and needs the training environment.
+Speech recognition is the browser's own, so Chrome or Edge is needed; Firefox has none and the typed box is used instead. Answers are spoken through the browser, and 🔊 turns that off.
+
+**Optional model fallback.** Anything the map cannot parse is answered by Gemini, but only when a key is set. Create `frontend/namma-space/.env.local` with `VITE_GEMINI_API_KEY=<your key>` (and optionally `VITE_GEMINI_MODEL`). Without a key the demo is fully working and nothing you ask leaves the computer; with one, the question and the list of place names are sent to Google. Camera pictures are never sent either way — they stay with the position finder.
+
+### Cameras and maps
+
+By default the built-in webcam looks back at you, and you see the 3D scene ahead of you with arrows. Add `&facing=ahead` to the address for a webcam pointing the way you walk, which shows its live picture with arrows on it instead.
+
+Each scene needs a position map. Build it once after publishing, from the repository root: `.venv/Scripts/python pipeline/locate/build_map.py --scene <id>`. It takes about 4 minutes and needs the training environment. The auditorium already has one.
 
 The position is lost while the camera only sees a blank wall, the ceiling or the floor, and comes back when the room is in view again.
 
@@ -85,18 +101,11 @@ The position is lost while the camera only sees a blank wall, the ceiling or the
 
 ## 📱 AR Navigation on a Phone
 
-On a phone in the real space: pick a destination, and arrows on the live camera picture lead there, with turn instructions that update while walking. Open a scene in the viewer and choose **AR navigation**, or go to `?view=ar&scene=<id>`.
+Not part of this demo. AR navigation now finds the visitor from the camera picture alone, which needs the position finder running on the same computer, so it is a laptop walkthrough. A phone cannot reach that server, and the earlier phone flow asked the visitor to stand at a named place and aim at a landmark, which is exactly the setup step this version does away with.
 
-1. Run `npm run dev:phone` and open the `https` **Network** address it prints, on a computer on the same Wi-Fi as the phone. The certificate is self-signed, so accept the browser warning on both devices.
-2. Open a scene, choose **AR navigation**, open **Use a phone instead** and scan the QR code. `&at=<place id>` in the link sets the start point, so a printed code works as a start sign.
-3. Stand at the start place, point the circle at the named landmark and tap **Set position**. This ties the phone to the 3D scene. Tap **Fix position** at any listed place to correct it later.
+The phone tracking code it used — WebXR, gyroscope and step counting — is still in [`src/ar`](src/ar) (`ArSession.start`, `align`, `sensorTracking.ts`) and still covered by tests, so the flow can be brought back if a phone build is wanted. Nothing in the interface reaches it today.
 
-| Phone | Tracking |
-| :--- | :--- |
-| Android, Chrome, ARCore | WebXR: real position and floor tracking |
-| iPhone, other Android phones | Camera, gyroscope and counted steps. The position is an estimate, kept close to the route |
-
-A scene supports AR when it has a `walkableMap` and at least two `verified` places with a `viewerPosition`. Arrows are not hidden behind walls or furniture. The code is in [`src/ar`](src/ar).
+A scene supports AR when it has a `walkableMap` and at least two `verified` places with a `viewerPosition`. Arrows are not hidden behind walls or furniture.
 
 ---
 

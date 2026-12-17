@@ -77,9 +77,7 @@ export type VenuePoi = {
     coordinateStatus: 'placeholder' | 'draft' | 'verified';
     /** Browser-local draft outline, ordered around this POI; never a verified object bound. */
     draftOutline?: Vec3Tuple[];
-    description?: string;
-    keywords?: string[];
-    photo?: string;
+    /** How far from its position this place still counts as reached, in scene units. */
     radius?: number;
 };
 

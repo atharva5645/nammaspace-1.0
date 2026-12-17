@@ -701,7 +701,7 @@ export const ViewerCanvas: React.FC<ViewerCanvasProps> = ({ scene, navGrid, sele
                             type="button"
                             className={`ns-poi-marker ${poi.coordinateStatus === 'draft' ? 'draft' : ''} ${selected ? 'active' : ''}`}
                             style={{ left: marker.x, top: marker.y }}
-                            onClick={(event) => { event.stopPropagation(); onSelectPoi(poi); }}
+                            onClick={(event) => { event.stopPropagation(); onSelectPoi?.(poi); }}
                             aria-label={`${poi.coordinateStatus === 'draft' ? 'Inspect draft' : 'View'} ${poi.name}, ${poi.category}`}
                             title={`${poi.name} · ${poi.category}`}
                         >
