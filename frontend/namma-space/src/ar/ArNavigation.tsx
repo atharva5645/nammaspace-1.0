@@ -71,7 +71,8 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     const [message, setMessage] = useState('');
     const [muted, setMuted] = useState(false);
     const [showPlaces, setShowPlaces] = useState(false);
-    const [showMap, setShowMap] = useState(false);
+    // The map shows where you are, so it is up from the start; the button folds it away
+    const [showMap, setShowMap] = useState(true);
     // A canvas cannot be used again after its session ends, so every run gets a new one
     const [run, setRun] = useState(0);
     const session = useRef<ArSession | null>(null);
@@ -200,21 +201,23 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                         </div>
                     )}
 
-                    {showMap && (
-                        <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
-                            heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
-                    )}
-
-                    <div className="ns-ar-tools">
-                        <button type="button" className={`ns-ar-icon-button is-round ${showMap ? 'is-on' : ''}`}
-                            aria-pressed={showMap} onClick={() => setShowMap((on) => !on)} aria-label="Floor map" title="Floor map">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 3 5.5v16L9 19l6 2.5 6-2.5v-16L15 5.5 9 3Zm0 0v16m6-13.5v16" /></svg>
-                        </button>
-                        {located && (
-                            <span className={`ns-ar-signal ${status?.coasting ? 'is-coasting' : ''}`} title="Position fixes a second">
-                                {status?.coasting ? 'holding' : `${Math.round(status?.fixRate ?? 0)}/s`}
-                            </span>
-                        )}
+                    {/* The map and the controls share one row along the bottom, so neither can cover the other */}
+                    <div className="ns-ar-aside">
+                        {showMap ? (
+                            <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={status?.position ?? null}
+                                heading={status?.heading ?? 0} route={status?.route ?? []} target={target?.position ?? null} />
+                        ) : <span />}
+                        <div className="ns-ar-tools">
+                            {located && (
+                                <span className={`ns-ar-signal ${status?.coasting ? 'is-coasting' : ''}`} title="Position fixes a second">
+                                    {status?.coasting ? 'holding' : `${Math.round(status?.fixRate ?? 0)}/s`}
+                                </span>
+                            )}
+                            <button type="button" className={`ns-ar-icon-button is-round ${showMap ? 'is-on' : ''}`}
+                                aria-pressed={showMap} onClick={() => setShowMap((on) => !on)} aria-label="Floor map" title="Floor map">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 3 5.5v16L9 19l6 2.5 6-2.5v-16L15 5.5 9 3Zm0 0v16m6-13.5v16" /></svg>
+                            </button>
+                        </div>
                     </div>
 
                     {guidance && target && !status?.noRoute && (

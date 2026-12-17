@@ -71,6 +71,9 @@ class Locator:
         self.features = features
         self.photos = int(self.photo_of.max()) + 1
         self.rows = [np.nonzero(self.photo_of == i)[0] for i in range(self.photos)]
+        # Roughly what each rendered view looks at, for confining a search to one part of the map
+        self.photo_at = np.array([self.points[rows].mean(axis=0) if len(rows) else np.full(3, np.inf)
+                                  for rows in self.rows])
         self.index = cv2.FlannBasedMatcher({"algorithm": 1, "trees": 4}, {"checks": 48})
         self.index.add([features])
         self.index.train()
@@ -132,8 +135,13 @@ class Locator:
 
     # ------------------------------------------------------------------ search and follow
 
-    def search(self, picture: np.ndarray) -> Pose | None:
-        """Full search, without any idea of where the camera is."""
+    def search(self, picture: np.ndarray, around: np.ndarray | None = None) -> Pose | None:
+        """Search the map for this picture.
+
+        With `around`, only the part of the map within NEAR_M of that point is considered. A hall of
+        equal seats looks the same from many places, so knowing roughly where the camera was both
+        rules out the look-alikes and leaves far less to search.
+        """
         gray = to_gray(picture)
         keypoints, found = self.sift.detectAndCompute(gray, None)
         if found is None or len(keypoints) < MIN_INLIERS:
@@ -149,7 +157,12 @@ class Locator:
             for m in matches:
                 votes[self.photo_of[m.trainIdx]] += 1 / (0.1 + m.distance)
         votes /= np.sqrt([max(50, len(rows)) for rows in self.rows])
-        photos = np.argsort(-votes)[:24]
+        if around is not None:
+            far = np.linalg.norm(self.photo_at - np.asarray(around), axis=1) > NEAR_M * self.units_per_metre
+            # Keep the whole map if nothing is near, rather than searching nothing at all
+            if not far.all():
+                votes = np.where(far, -np.inf, votes)
+        photos = [p for p in np.argsort(-votes)[:24] if np.isfinite(votes[p])]
 
         pairs: dict[tuple[int, int], float] = {}
         for photo in photos:
@@ -209,7 +222,10 @@ class Locator:
 
 SURE_INLIERS = 70  # a search with this many agreeing points is believed right away
 FAIR_INLIERS = 35  # with this many, once a later search from another spot or angle agrees
-REFRESH_S = 1.5  # how often to search although following works
+REFRESH_S = 1.5  # how often to search while the camera is not being followed well
+SETTLED_S = 6.0  # and once it is: following already works, so a search is only a safety net
+NEAR_M = 9.0  # a search is confined to this far from where the camera just was
+NEAR_S = 4.0  # as long as that is this recent
 WALK_M_S = 2.0
 KEEP_FRAMES = 40
 
@@ -271,8 +287,14 @@ class Tracker:
                 self._job = None
             elif len(self._since) > KEEP_FRAMES:
                 self._since.pop(0)  # a search this slow is not going to be caught up with
-        if self._job is None and (pose is None or pose.inliers < SEARCH_AGAIN or now - self._job_time > REFRESH_S):
-            self._job, self._job_time, self._since = self._pool.submit(self.locator.search, gray), now, []
+        if self._job is None:
+            # While the camera is being followed well there is nothing to find, so searches drop back
+            # to a safety net. That leaves the one search thread free for the frames being followed,
+            # instead of starting over every second and a half.
+            settled = pose is not None and pose.inliers >= SEARCH_AGAIN
+            if not settled or now - self._job_time > SETTLED_S:
+                near = self._known[0].position if self._known is not None and now - self._known[1] < NEAR_S else None
+                self._job, self._job_time, self._since = self._pool.submit(self.locator.search, gray, near), now, []
 
         self._pose = pose
         if pose is not None:

@@ -53,7 +53,7 @@ p.ns-ar-search-note.is-listening { color: #ff8da1; }
 }
 
 /* ---- The middle: finding you, no route, or nowhere to go yet ---- */
-.ns-ar-finding, .ns-ar-prompt { display: grid; gap: 6px; place-self: center; justify-items: center; max-width: 320px; padding: 18px 22px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); text-align: center; }
+.ns-ar-finding, .ns-ar-prompt { display: grid; gap: 6px; place-self: center; justify-items: center; grid-row: 2; grid-column: 1; max-width: min(320px, 100%); margin-bottom: 86px; padding: 18px 22px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); text-align: center; }
 .ns-ar-finding p, .ns-ar-prompt p { font-size: 17px; font-weight: 600; }
 .ns-ar-finding small, .ns-ar-prompt small { color: var(--ns-text-muted); font-size: 13px; line-height: 1.4; }
 .ns-ar-finding .ns-ar-button { margin-top: 6px; }
@@ -61,9 +61,10 @@ p.ns-ar-search-note.is-listening { color: #ff8da1; }
 .ns-ar-scan { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, .18); border-top-color: var(--ns-accent-hover); border-radius: 50%; animation: ns-ar-spin 900ms linear infinite; }
 @keyframes ns-ar-spin { to { transform: rotate(1turn); } }
 
-/* ---- Floor map and the tools beside it, both in the middle row ---- */
-.ns-ar-map { place-self: end start; grid-row: 2; grid-column: 1; width: min(42vw, 176px); padding: 6px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
-.ns-ar-tools { display: grid; gap: 8px; place-self: end end; justify-items: end; grid-row: 2; grid-column: 1; }
+/* ---- The map and the controls, sharing the bottom of the middle row ---- */
+.ns-ar-aside { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; place-self: end stretch; grid-row: 2; grid-column: 1; }
+.ns-ar-map { flex: none; width: min(38vw, 150px); aspect-ratio: 1; padding: 6px; border: 1px solid var(--ns-panel-border); border-radius: var(--ns-radius-lg); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.ns-ar-tools { display: grid; flex: none; gap: 8px; justify-items: end; }
 .ns-ar-signal { padding: 3px 10px; border-radius: 999px; color: #7ee0a8; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ns-ar-signal.is-coasting { color: #f0c674; }
 
@@ -120,4 +121,20 @@ p.ns-ar-error { color: #ffb4b4; }
 
 @media (prefers-reduced-motion: reduce) {
     .ns-ar-mic.is-listening, .ns-ar-scan, .ns-ar-directions, .ns-ar-sheet { animation: none; }
+}
+
+/* A short screen gives the camera picture the room instead of the panels */
+@media (max-height: 760px) {
+    .ns-ar-overlay { gap: 8px; }
+    .ns-ar-map { width: min(32vw, 124px); }
+    .ns-ar-step { padding: 10px 14px; }
+    .ns-ar-step-distance { font-size: 22px; }
+    .ns-ar-trip { padding: 8px 14px; }
+    .ns-ar-finding, .ns-ar-prompt { margin-bottom: 72px; padding: 14px 18px; }
+}
+
+@media (max-height: 560px) {
+    .ns-ar-map { display: none; }
+    .ns-ar-finding, .ns-ar-prompt { margin-bottom: 0; }
+    .ns-ar-step-text { display: flex; align-items: baseline; gap: 10px; }
 }
