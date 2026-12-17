@@ -278,7 +278,7 @@ export class ArSession {
             ? []
             : arrowPoints(this.route, progress, ARROW_SPACING_M * grid.unitsPerMetre, ARROW_REACH_M * grid.unitsPerMetre)
                 .map(([x, , z]): Vec3Tuple => [x, grid.floorY(x, z), z]);
-        if (tracking) this.scene.showRoute(alignment, arrows, this.route[this.route.length - 1], place);
+        if (tracking) this.scene.showRoute(alignment, arrows, this.arrived ? place : this.route[this.route.length - 1], place);
         if (now - this.statusAt > STATUS_MS) this.report(this.arrived ?? guidance, false, position, heading);
     }
 
@@ -293,7 +293,8 @@ export class ArSession {
             noRoute: Boolean(alignment && this.target && !lost && !this.route.length),
             position: placed,
             heading: facing ?? (alignment && pose ? phoneHeading(pose.forward, pose.up) + alignment.yaw : 0),
-            route: this.route,
+            // Once arrived the way there is walked: it leaves the map, and only the place stays
+            route: this.arrived ? [] : this.route,
             coasting: this.coasting,
             fixRate: this.locating.rate,
             latencyMs: this.locating.roundTripMs
