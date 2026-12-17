@@ -278,7 +278,11 @@ export class ArSession {
             ? []
             : arrowPoints(this.route, progress, ARROW_SPACING_M * grid.unitsPerMetre, ARROW_REACH_M * grid.unitsPerMetre)
                 .map(([x, , z]): Vec3Tuple => [x, grid.floorY(x, z), z]);
-        if (tracking) this.scene.showRoute(alignment, arrows, this.arrived ? place : this.route[this.route.length - 1], place);
+        // Arriving clears the way there even with no fix to draw from: otherwise the last arrows
+        // drawn stay frozen on the screen, which is exactly when the walk is over.
+        if (tracking || this.arrived) {
+            this.scene.showRoute(alignment, arrows, this.arrived ? place : this.route[this.route.length - 1], place);
+        }
         if (now - this.statusAt > STATUS_MS) this.report(this.arrived ?? guidance, false, position, heading);
     }
 

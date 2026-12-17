@@ -94,6 +94,8 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
 
     // Held through a lapsed fix, so the directions do not blink out between them
     const guidance = status?.guidance ?? fix?.guidance ?? null;
+    // Arrived: the way there is walked, so it leaves the map as well as the floor
+    const arrived = guidance?.kind === 'arrived';
     const say = useSpokenDirections(target ? guidance : null, muted);
 
     useEffect(() => () => {
@@ -247,7 +249,7 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
                     <div className="ns-ar-aside">
                         {showMap ? (
                             <FloorMap className="ns-ar-map" grid={grid} bounds={scene.bounds} position={shown?.position ?? null}
-                                heading={shown?.heading ?? 0} route={shown?.route ?? []} target={target?.position ?? null} />
+                                heading={shown?.heading ?? 0} route={arrived ? [] : shown?.route ?? []} target={target?.position ?? null} />
                         ) : <span />}
                         <div className="ns-ar-tools">
                             {fix && (
