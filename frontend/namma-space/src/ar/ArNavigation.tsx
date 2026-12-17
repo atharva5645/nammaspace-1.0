@@ -72,9 +72,16 @@ function ArGuide({ scene, grid }: { scene: SceneConfig; grid: WalkableGrid }) {
     const [stage, setStage] = useState<Stage>('setup');
     const [status, setStatus] = useState<ArStatus | null>(null);
     const [message, setMessage] = useState('');
-    // A laptop's built-in camera looks back at the person, so the 3D scene is drawn ahead of them.
-    // ?facing=ahead instead shows the live picture of a webcam pointing the way they walk.
-    const facing: CameraFacing = new URLSearchParams(window.location.search).get('facing') === 'ahead' ? 'ahead' : 'me';
+    /**
+     * A laptop's built-in camera looks back at the person, so the 3D scene is drawn ahead of them.
+     * A phone is carried with its back camera pointing the way they walk, so its live picture is
+     * shown with the arrows on it. ?facing=me or ?facing=ahead overrides the choice either way.
+     */
+    const facing: CameraFacing = useMemo(() => {
+        const asked = new URLSearchParams(window.location.search).get('facing');
+        if (asked === 'ahead' || asked === 'me') return asked;
+        return window.matchMedia('(pointer: coarse)').matches ? 'ahead' : 'me';
+    }, []);
     const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
     const [showPlaces, setShowPlaces] = useState(false);
     // A canvas cannot be used again after its session ends, so every run gets a new one

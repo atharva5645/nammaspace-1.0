@@ -29,6 +29,10 @@ MAPS = Path(__file__).resolve().parents[2] / "data" / "locator"
 SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # Only pages served from this computer may connect; any website can try to open a local socket
 PAGES = re.compile(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?")
+# With --phone, also the https dev server on the home network, which a phone loads the page from.
+# The socket itself still only listens on this computer: the dev server passes the phone through.
+PHONE_PAGES = re.compile(
+    r"https://(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d+)?")
 
 _loaded: dict[str, tuple[float, Locator]] = {}
 
@@ -73,8 +77,9 @@ async def client(socket: ServerConnection) -> None:
         tracker.close()
 
 
-async def main(port: int) -> None:
-    async with serve(client, "127.0.0.1", port, origins=[PAGES], max_size=2_000_000, compression=None):
+async def main(port: int, phone: bool) -> None:
+    pages = [PAGES, PHONE_PAGES] if phone else [PAGES]
+    async with serve(client, "127.0.0.1", port, origins=pages, max_size=2_000_000, compression=None):
         maps = sorted(path.stem for path in MAPS.glob("*.npz"))
         print(f"Position finder ready on port {port}. Scenes with a map: {', '.join(maps) or 'none yet, see build_map.py'}", flush=True)
         await asyncio.get_running_loop().create_future()
@@ -83,8 +88,11 @@ async def main(port: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--phone", action="store_true",
+                        help="also accept the https dev server on the home network, for testing on a phone")
+    args = parser.parse_args()
     cv2.setNumThreads(4)
     try:
-        asyncio.run(main(parser.parse_args().port))
+        asyncio.run(main(args.port, args.phone))
     except KeyboardInterrupt:
         pass

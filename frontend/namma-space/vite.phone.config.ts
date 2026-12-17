@@ -9,7 +9,14 @@ import { defineConfig } from 'vite';
  */
 export default defineConfig({
     plugins: [react(), basicSsl()],
-    server: { host: true, port: 5174, strictPort: true },
+    server: {
+        host: true,
+        port: 5174,
+        strictPort: true,
+        // An https page may not open a plain ws:// socket, so the position finder is passed through
+        // this server instead. It also means the finder itself stays bound to this computer.
+        proxy: { '/locate': { target: 'ws://127.0.0.1:8765', ws: true, rewrite: (path) => path.replace(/^\/locate/, '/') } }
+    },
     // Separate from the normal dev server, so both can run at once
     cacheDir: 'node_modules/.vite-phone'
 });

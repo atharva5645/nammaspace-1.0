@@ -1,7 +1,17 @@
 import { PoseFilter } from './poseFilter';
 import type { CameraPose } from './poseFilter';
 
-const SERVER = 'ws://127.0.0.1:8765/';
+/**
+ * Where the position finder is reached.
+ *
+ * On this computer the page talks to it directly. On a phone the page is served over https, which
+ * may not open a plain ws:// socket, so it goes through the dev server instead (see
+ * vite.phone.config.ts) and the finder stays bound to the computer it runs on.
+ */
+function server(): string {
+    const { protocol, hostname, host } = window.location;
+    return protocol === 'https:' ? `wss://${host}/locate` : `ws://${hostname || '127.0.0.1'}:8765/`;
+}
 /** Pictures are sent this wide; the server works at the same width. */
 const PICTURE_WIDTH = 960;
 /**
@@ -46,9 +56,12 @@ export class CameraLocating {
     /** When the picture now awaiting an answer was taken, in performance.now() time. */
     private takenAt = 0;
     private answeredAt = 0;
+    /** On a phone, open the camera that points the way the person walks. */
+    private readonly preferRear: boolean;
 
-    constructor(video: HTMLVideoElement, unitsPerMetre = 1) {
+    constructor(video: HTMLVideoElement, unitsPerMetre = 1, preferRear = false) {
         this.video = video;
+        this.preferRear = preferRear;
         this.filter = new PoseFilter(unitsPerMetre);
     }
 
@@ -60,7 +73,7 @@ export class CameraLocating {
 
     private connect(sceneId: string): Promise<void> {
         return new Promise((resolve, reject) => {
-            const socket = new WebSocket(`${SERVER}?${new URLSearchParams({ scene: sceneId })}`);
+            const socket = new WebSocket(`${server()}?${new URLSearchParams({ scene: sceneId })}`);
             this.socket = socket;
             let ready = false;
             socket.onclose = () => {
@@ -97,7 +110,12 @@ export class CameraLocating {
         try {
             stream = await navigator.mediaDevices.getUserMedia({
                 audio: false,
-                video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(deviceId && { deviceId: { exact: deviceId } }) }
+                video: {
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    ...(this.preferRear && !deviceId && { facingMode: { ideal: 'environment' } }),
+                    ...(deviceId && { deviceId: { exact: deviceId } })
+                }
             });
         } catch (reason) {
             throw new Error(reason instanceof DOMException && reason.name === 'NotAllowedError'

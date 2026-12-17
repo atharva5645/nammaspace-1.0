@@ -88,7 +88,7 @@ export class ArSession {
         this.scene.onFrame = (pose) => this.frame(pose);
         this.scene.onXrEnd = () => this.onEnd?.();
         this.sensors = new SensorTracking(video, (count) => this.step(count));
-        this.locating = new CameraLocating(video, grid.unitsPerMetre);
+        this.locating = new CameraLocating(video, grid.unitsPerMetre, facing === 'ahead');
         this.locating.onClosed = () => this.onEnd?.('The position finder stopped. Run "npm run locate" again, then start over.');
         // Tracked AR sends no frames at all while it is lost
         this.watchdog = window.setInterval(() => {
